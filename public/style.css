@@ -1,10 +1,8 @@
-/* --- ТЕМЫ И ПЕРЕМЕННЫЕ --- */
 :root {
   --blur: blur(20px) saturate(180%);
   --transition: all 0.3s ease;
 }
 
-/* Тёмная тема (по умолчанию) */
 [data-theme="dark"] {
   --bg: #000000;
   --bg-gradient-1: rgba(35, 134, 54, 0.15);
@@ -22,7 +20,6 @@
   --danger-hover: #da3633;
 }
 
-/* Светлая тема */
 [data-theme="light"] {
   --bg: #f3f4f6;
   --bg-gradient-1: rgba(35, 134, 54, 0.2);
@@ -55,7 +52,6 @@ body {
   transition: background-color 0.3s, color 0.3s;
 }
 
-/* --- ЭФФЕКТ ЖИДКОГО СТЕКЛА --- */
 .glass {
   background: var(--panel-bg) !important;
   backdrop-filter: var(--blur);
@@ -64,7 +60,6 @@ body {
   box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
 }
 
-/* --- НАВИГАЦИЯ --- */
 nav { 
   display: flex; align-items: center; justify-content: space-between; 
   padding: 12px 24px; position: sticky; top: 0; z-index: 100; 
@@ -78,11 +73,31 @@ nav {
 #navAdmin { color: var(--link) !important; border: 1px solid var(--link); }
 #navAdmin:hover { background: rgba(88, 166, 255, 0.1) !important; }
 
-/* Переключатель темы */
+/* НОВАЯ КНОПКА ВХОДА В УГЛУ */
+.btn-auth {
+  background: var(--accent) !important;
+  color: #fff !important;
+  padding: 8px 16px !important;
+  border-radius: 8px !important;
+  font-weight: 600;
+  transition: var(--transition);
+}
+.btn-auth:hover {
+  background: var(--accent-hover) !important;
+  box-shadow: 0 0 15px rgba(46, 160, 67, 0.4) !important;
+}
+
+/* Кнопка выхода */
+.btn-logout {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+}
+
 .theme-btn { background: transparent; border: none; font-size: 20px; cursor: pointer; padding: 4px 8px; transition: transform 0.2s; }
 .theme-btn:hover { transform: scale(1.1) rotate(15deg); background: transparent; }
 
-/* --- КНОПКИ И ИНПУТЫ --- */
 button { font-family: inherit; font-size: 14px; font-weight: 600; border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; background: var(--accent); color: #fff; transition: var(--transition); }
 button:hover { background: var(--accent-hover); box-shadow: 0 0 15px rgba(46, 160, 67, 0.4); }
 
@@ -100,7 +115,6 @@ section { border-radius: 16px; padding: 24px; margin-bottom: 24px; transition: v
 h3 { font-size: 20px; margin: 0 0 16px; font-weight: 800; letter-spacing: -0.3px; }
 h4 { font-size: 16px; margin: 0 0 10px; font-weight: 700; }
 
-/* --- ПОСТЫ --- */
 .post { border-bottom: 1px solid var(--border); padding: 16px 0; }
 .post:last-child { border-bottom: none; }
 .post-layout { display: flex; gap: 14px; }
@@ -116,14 +130,12 @@ h4 { font-size: 16px; margin: 0 0 10px; font-weight: 700; }
 .post-delete-btn { background: transparent; border: none; cursor: pointer; font-size: 16px; opacity: 0.5; padding: 4px; transition: var(--transition); }
 .post-delete-btn:hover { opacity: 1; transform: scale(1.2); background: transparent; box-shadow: none; }
 
-/* --- ПРОФИЛЬ --- */
 #userAvatar { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 2px solid var(--border); }
 .danger-zone { margin-top: 40px; border: 1px solid var(--danger); border-radius: 12px; padding: 20px; background: rgba(248, 81, 73, 0.05); }
 .danger-zone h4 { color: var(--danger); }
 .danger-zone button { background: var(--danger); }
 .danger-zone button:hover { background: var(--danger-hover); box-shadow: 0 0 15px rgba(248, 81, 73, 0.4); }
 
-/* --- МЕССЕНДЖЕР --- */
 .chat-container { display: flex; height: 75vh; padding: 0 !important; overflow: hidden; }
 .chat-sidebar { width: 260px; border-right: 1px solid var(--border); overflow-y: auto; padding: 15px; }
 .chat-main { flex: 1; display: flex; flex-direction: column; }
@@ -137,7 +149,6 @@ h4 { font-size: 16px; margin: 0 0 10px; font-weight: 700; }
 .msg-out { background: var(--accent); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; box-shadow: 0 4px 15px rgba(35, 134, 54, 0.3); }
 .msg-in { background: var(--panel-hover); color: var(--text); align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid var(--border); }
 
-/* --- АДМИНКА --- */
 .admin-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
 .admin-row:last-child { border-bottom: none; }
 .admin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -147,13 +158,11 @@ h4 { font-size: 16px; margin: 0 0 10px; font-weight: 700; }
 .btn-verified { background: #58a6ff; color: #fff; }
 .btn-verified:hover { background: #409cff; box-shadow: 0 0 15px rgba(88, 166, 255, 0.4); }
 
-/* Модалка */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; z-index: 10000; }
 .modal-content { padding: 24px; border-radius: 16px; width: 100%; max-width: 400px; box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
 .modal-content h3 { margin-top: 0; margin-bottom: 20px; font-size: 18px; }
 .modal-content label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; margin-top: 12px; }
 
-/* Уведомления */
 #toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
 .toast { background: var(--panel-bg); backdrop-filter: var(--blur); color: var(--text); padding: 14px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; box-shadow: 0 8px 32px rgba(0,0,0,0.2); border: 1px solid var(--border); border-left: 4px solid var(--muted); opacity: 0; transform: translateX(100%); transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55); }
 .toast.show { opacity: 1; transform: translateX(0); }
