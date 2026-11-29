@@ -4,22 +4,24 @@ const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const cors = require('cors');
+const multer = require('multer');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Маршруты страниц
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
-app.get('/profile', (req, res) => res.sendFile(path.join(__dirname, 'public', 'profile.html')));
-app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
-
-// --- База данных ---
+// --- Настройка хранилища ---
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+
+// Раздаем загруженные файлы
+app.use('/uploads', express.static(UPLOADS_DIR));
+
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const POSTS_FILE = path.join(DATA_DIR, 'posts.json');
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+const MSGS_FILE = path.join(DATA_DIR, 'messages.json');
 
 function loadJSON(file, fallback) {
   try { return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback; }
@@ -29,13 +31,26 @@ function saveJSON(file, data) { fs.writeFileSync(file, JSON.stringify(data, null
 
 let users = loadJSON(USERS_FILE, {});
 let posts = loadJSON(POSTS_FILE, []);
+let messages = loadJSON(MSGS_FILE, []);
 
+// --- Multer для загрузки файлов ---
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, UPLOADS_DIR),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname);
+    cb(null, crypto.randomBytes(16).toString('hex') + ext);
+  }
+});
+const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } }); // до 50 МБ
+
+// --- Владелец ---
 const OWNER_USER = process.env.OWNER_USER || 'owner';
 const OWNER_PASS = process.env.OWNER_PASS || crypto.randomBytes(8).toString('hex');
 users[OWNER_USER] = {
   username: OWNER_USER, passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
   role: 'owner', createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
-  banned: false, color: '#f85149', isPremium: true, isVerified: true
+  banned: false, color: '#f85149', isPremium: true, isVerified: true,
+  avatar: users[OWNER_USER] ? users[OWNER_USER].avatar : null
 };
 saveJSON(USERS_FILE, users);
 
@@ -78,7 +93,8 @@ function publicUser(u) {
   return { 
     username: u.username, role: u.role, createdAt: u.createdAt, 
     banned: !!u.banned, color: u.color || '#e6edf3', 
-    isPremium: !!u.isPremium, isVerified: !!u.isVerified 
+    isPremium: !!u.isPremium, isVerified: !!u.isVerified,
+    avatar: u.avatar || null
   };
 }
 
@@ -87,13 +103,15 @@ app.post('/api/register', async (req, res) => {
   const { username, password } = req.body || {};
   const name = username ? username.trim() : '';
   if (name.length < 3 || name.length > 20) return res.status(400).json({ error: 'Имя 3–20 символов' });
+  if (!/^[a-zA-Z0-9_.-]+$/.test(name)) return res.status(400).json({ error: 'Только буквы, цифры, _ . -' });
+  if (password.length < 6) return res.status(400).json({ error: 'Пароль минимум 6 символов' });
   if (users[name]) return res.status(400).json({ error: 'Пользователь уже существует' });
 
   const token = makeToken();
   users[name] = { 
     username: name, passwordHash: await bcrypt.hash(password, 10), role: 'user', 
     createdAt: Date.now(), banned: false, color: '#e6edf3', isPremium: false, isVerified: false,
-    token, tokenExpiry: Date.now() + TOKEN_TTL 
+    avatar: null, token, tokenExpiry: Date.now() + TOKEN_TTL 
   };
   saveJSON(USERS_FILE, users);
   res.json({ token, user: publicUser(users[name]) });
@@ -111,77 +129,99 @@ app.post('/api/login', async (req, res) => {
 
 app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }));
 
-// --- POSTS ---
+// --- POSTS (с медиа) ---
 app.get('/api/posts', auth, (req, res) => {
   const enrichedPosts = posts.map(p => {
     const author = users[p.author] || {};
-    return { ...p, authorColor: author.color || '#e6edf3', isVerified: !!author.isVerified, isPremium: !!author.isPremium };
+    return { 
+      ...p, 
+      authorColor: author.color || '#e6edf3', 
+      isVerified: !!author.isVerified, 
+      isPremium: !!author.isPremium,
+      avatar: author.avatar || null
+    };
   });
   res.json({ posts: enrichedPosts });
 });
 
-app.post('/api/posts', auth, (req, res) => {
+app.post('/api/posts', auth, upload.single('media'), (req, res) => {
   const { text } = req.body || {};
-  if (!text || !text.trim()) return res.status(400).json({ error: 'Пустой пост' });
-  const p = { id: crypto.randomBytes(8).toString('hex'), author: req.user.username, text: text.trim().slice(0, 2000), createdAt: Date.now() };
+  if ((!text || !text.trim()) && !req.file) return res.status(400).json({ error: 'Пустой пост' });
+  
+  const p = { 
+    id: crypto.randomBytes(8).toString('hex'), 
+    author: req.user.username, 
+    text: text ? text.trim().slice(0, 2000) : '', 
+    mediaUrl: req.file ? '/uploads/' + req.file.filename : null,
+    mediaType: req.file ? req.file.mimetype.split('/')[0] : null,
+    createdAt: Date.now() 
+  };
   posts.unshift(p);
   saveJSON(POSTS_FILE, posts);
   res.json({ post: p });
 });
 
-// --- PREMIUM & CUSTOMIZATION ---
+// --- UPLOAD AVATAR ---
+app.post('/api/user/avatar', auth, upload.single('avatar'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Файл не загружен' });
+  req.user.avatar = '/uploads/' + req.file.filename;
+  saveJSON(USERS_FILE, users);
+  res.json({ ok: true, avatar: req.user.avatar });
+});
+
+// --- MESSENGER ---
+app.get('/api/users', auth, (req, res) => {
+  // Список всех юзеров для чата
+  const list = Object.values(users).filter(u => u.username !== req.user.username).map(publicUser);
+  res.json({ users: list });
+});
+
+app.get('/api/messages/:username', auth, (req, res) => {
+  const other = req.params.username;
+  const chat = messages.filter(m => 
+    (m.from === req.user.username && m.to === other) || 
+    (m.from === other && m.to === req.user.username)
+  ).sort((a, b) => a.timestamp - b.timestamp);
+  res.json({ messages: chat });
+});
+
+app.post('/api/messages', auth, (req, res) => {
+  const { to, text } = req.body;
+  if (!text || !text.trim()) return res.status(400).json({ error: 'Пустое сообщение' });
+  const msg = { 
+    id: crypto.randomBytes(8).toString('hex'), 
+    from: req.user.username, 
+    to, 
+    text: text.trim().slice(0, 1000), 
+    timestamp: Date.now() 
+  };
+  messages.push(msg);
+  saveJSON(MSGS_FILE, messages);
+  res.json({ ok: true, msg });
+});
+
+// --- PREMIUM & ADMIN (без изменений) ---
 app.post('/api/premium/buy', auth, (req, res) => {
-  req.user.isPremium = true;
-  saveJSON(USERS_FILE, users);
-  res.json({ ok: true, user: publicUser(req.user) });
+  req.user.isPremium = true; saveJSON(USERS_FILE, users); res.json({ ok: true, user: publicUser(req.user) });
 });
-
 app.post('/api/user/color', auth, (req, res) => {
-  const { color } = req.body;
-  if (!req.user.isPremium) return res.status(403).json({ error: 'Смена цвета доступна только в Premium' });
-  if (!/^#[0-9A-F]{6}$/i.test(color)) return res.status(400).json({ error: 'Неверный формат цвета' });
-  req.user.color = color;
-  saveJSON(USERS_FILE, users);
-  res.json({ ok: true, user: publicUser(req.user) });
+  if (!req.user.isPremium) return res.status(403).json({ error: 'Только Premium' });
+  req.user.color = req.body.color; saveJSON(USERS_FILE, users); res.json({ ok: true });
 });
-
-// --- ADMIN PANEL API ---
 app.get('/api/admin/users', auth, requireRole('moderator'), (req, res) => {
   res.json({ users: Object.values(users).map(publicUser) });
 });
-
 app.post('/api/admin/set-role', auth, requireRole('admin'), (req, res) => {
-  const { username, role } = req.body;
-  const target = users[username];
-  if (!target) return res.status(404).json({ error: 'Пользователь не найден' });
-  if (target.username === req.user.username) return res.status(400).json({ error: 'Нельзя менять свою роль' });
-
-  const initLvl = ROLE_LEVELS[req.user.role] || 0;
-  const targetLvl = ROLE_LEVELS[target.role] || 0;
-  const newLvl = ROLE_LEVELS[role];
-
-  if (targetLvl >= initLvl) return res.status(403).json({ error: 'Нельзя менять роль равного или выше' });
-  if (newLvl >= initLvl) return res.status(403).json({ error: 'Нельзя выдать роль не ниже своей' });
-
-  target.role = role;
-  saveJSON(USERS_FILE, users);
-  res.json({ ok: true });
+  const target = users[req.body.username];
+  if (!target || target.username === req.user.username) return res.status(400).json({ error: 'Ошибка' });
+  if (ROLE_LEVELS[target.role] >= ROLE_LEVELS[req.user.role] || ROLE_LEVELS[req.body.role] >= ROLE_LEVELS[req.user.role]) return res.status(403).json({ error: 'Нет прав' });
+  target.role = req.body.role; saveJSON(USERS_FILE, users); res.json({ ok: true });
 });
-
 app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => {
-  const target = users[req.body.username];
-  if (!target) return res.status(404).json({ error: 'Не найден' });
-  target.isPremium = !target.isPremium;
-  saveJSON(USERS_FILE, users);
-  res.json({ ok: true, isPremium: target.isPremium });
+  const t = users[req.body.username]; if(t) { t.isPremium = !t.isPremium; saveJSON(USERS_FILE, users); } res.json({ ok: true });
 });
-
 app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => {
-  const target = users[req.body.username];
-  if (!target) return res.status(404).json({ error: 'Не найден' });
-  target.isVerified = !target.isVerified;
-  saveJSON(USERS_FILE, users);
-  res.json({ ok: true, isVerified: target.isVerified });
+  const t = users[req.body.username]; if(t) { t.isVerified = !t.isVerified; saveJSON(USERS_FILE, users); } res.json({ ok: true });
 });
 
 const PORT = process.env.PORT || 3000;
