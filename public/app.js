@@ -7,6 +7,13 @@ async function api(path, opts = {}) {
   if (token) headers.Authorization = 'Bearer ' + token;
   const res = await fetch(path, { ...opts, headers });
   let data = null; try { data = await res.json(); } catch {}
+  
+  // Если токен протух или неверный — удаляем его
+  if (res.status === 401) {
+    localStorage.removeItem('caelo_token');
+    token = null;
+  }
+  
   if (!res.ok) throw new Error((data && data.error) || `HTTP ${res.status}`);
   return data;
 }
@@ -23,7 +30,6 @@ function updateNav() {
       if (me.isPremium) html += ' <span class="premium-crown">👑</span>';
       $('navUsername').innerHTML = html;
     }
-    // Показываем кнопку Админки, если роль >= модератора (2)
     const roleLevels = { owner: 5, head_admin: 4, admin: 3, moderator: 2, event_moderator: 1, user: 0 };
     if ($('navAdmin') && roleLevels[me.role] >= 2) {
       $('navAdmin').style.display = 'inline-block';
@@ -50,7 +56,6 @@ function initAuth() {
   });
 }
 
-// --- ЛОГИКА АДМИНКИ ---
 async function loadAdminUsers() {
   const box = $('adminUsers'); if (!box) return;
   try {
@@ -59,7 +64,6 @@ async function loadAdminUsers() {
     
     users.forEach(u => {
       const row = document.createElement('div'); row.className = 'admin-row';
-      
       let badges = '';
       if (u.isVerified) badges += ' ✔';
       if (u.isPremium) badges += ' 👑';
@@ -67,9 +71,7 @@ async function loadAdminUsers() {
       const canEdit = me.role === 'owner' || (['head_admin', 'admin'].includes(me.role) && u.role !== 'owner');
       const canToggleSub = ['owner', 'head_admin', 'admin'].includes(me.role);
 
-      // Формируем селект для смены роли
       let roleSelect = `<b>${u.username}</b>${badges} <span style="color:var(--muted);font-size:12px;">(${u.role})</span>`;
-      
       if (canEdit && u.username !== me.username) {
         roleSelect += `
           <select onchange="changeRole('${u.username}', this.value)" style="margin-left:10px;">
@@ -78,29 +80,23 @@ async function loadAdminUsers() {
             <option value="moderator" ${u.role==='moderator'?'selected':''}>Модератор</option>
             <option value="admin" ${u.role==='admin'?'selected':''}>Админ</option>
             <option value="head_admin" ${u.role==='head_admin'?'selected':''}>Гл. Админ</option>
-          </select>
-        `;
+          </select>`;
       }
-
       row.innerHTML = `<div>${roleSelect}</div>`;
 
       if (canToggleSub && u.username !== me.username) {
         const actions = document.createElement('div'); actions.className = 'admin-actions';
-        
         const premBtn = document.createElement('button');
         premBtn.className = 'btn-sm btn-premium';
         premBtn.textContent = u.isPremium ? 'Снять Premium' : 'Выдать Premium';
         premBtn.onclick = () => toggleAction('toggle-premium', u.username);
-        
         const verBtn = document.createElement('button');
         verBtn.className = 'btn-sm btn-verified';
         verBtn.textContent = u.isVerified ? 'Снять Галочку' : 'Выдать Галочку';
         verBtn.onclick = () => toggleAction('toggle-verified', u.username);
-
         actions.append(premBtn, verBtn);
         row.appendChild(actions);
       }
-      
       box.appendChild(row);
     });
   } catch(e) { box.textContent = 'Ошибка доступа'; }
@@ -145,7 +141,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch(e) {}
   }
 
-  // Если мы на странице админки — грузим юзеров
   if ($('adminUsers')) {
     loadAdminUsers();
   }
