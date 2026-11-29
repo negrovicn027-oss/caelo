@@ -3,28 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Caelo - Профиль</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <nav>
   <a href="/" id="navBrand">Caelo</a>
+  
   <div class="nav-links" id="navAuth">
-    <a href="/profile">Войти</a>
+    <a href="/profile">Войти / Регистрация</a>
   </div>
+
   <div class="nav-links" id="navUser" style="display:none;">
-    <a href="/">Лента</a>
-    <a href="/profile">Профиль</a>
-    <span id="navUsername"></span>
-    <button id="btnLogout">Выйти</button>
+    <a href="/" id="linkFeed">Лента</a>
+    <a href="/profile" id="linkProfile">Профиль</a>
+    <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
+    
+    <span id="navUsername" style="margin-left: 10px;"></span>
+    <button id="btnLogout" style="background:transparent; color:var(--muted); border:1px solid var(--border); padding: 6px 12px;">Выйти</button>
   </div>
 </nav>
+
 <main>
   <section id="authSection">
     <h3>Вход в Caelo</h3>
     <input id="loginUsername" placeholder="Логин">
     <input id="loginPassword" type="password" placeholder="Пароль">
-    <button id="btnLogin">Войти</button>
+    <button id="btnLogin" style="width: 100%; margin-top: 10px;">Войти</button>
+    <p style="text-align: center; margin-top: 10px; font-size: 13px; color: var(--muted);">
+      Нет аккаунта? <a href="#" style="color: var(--link);">Регистрация скоро появится</a>
+    </p>
   </section>
 
   <section id="settingsSection" style="display:none;">
@@ -34,16 +43,19 @@
     <div id="premiumBox" style="margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
       <h4>Caelo Premium</h4>
       <p style="color: var(--muted);">Купите подписку, чтобы получить галочку и менять цвет ника!</p>
-      <button id="btnBuyPremium">Купить за 100₽</button>
+      <button id="btnBuyPremium" class="btn-premium" style="padding: 10px 20px;">Купить за 100₽</button>
     </div>
 
-    <div id="colorBox" style="display:none; margin-top:20px;">
+    <div id="colorBox" style="display:none; margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
       <h4>Цвет ника (Premium)</h4>
-      <input type="color" id="colorPicker" value="#e6edf3" style="height: 40px; width: 80px; cursor:pointer;">
-      <button id="btnSaveColor">Сохранить цвет</button>
+      <div style="display:flex; gap: 10px; align-items: center;">
+        <input type="color" id="colorPicker" value="#e6edf3" style="height: 40px; width: 80px; cursor:pointer;">
+        <button id="btnSaveColor">Сохранить цвет</button>
+      </div>
     </div>
   </section>
 </main>
+
 <script src="app.js"></script>
 <script>
   document.addEventListener('DOMContentLoaded', () => {
