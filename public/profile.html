@@ -10,25 +10,18 @@
 <body>
 <nav>
   <a href="/" id="navBrand">Caelo</a>
-  
-  <div class="nav-links" id="navAuth">
-    <a href="/profile">Войти / Регистрация</a>
-  </div>
-
+  <div class="nav-links" id="navAuth"><a href="/profile">Войти / Регистрация</a></div>
   <div class="nav-links" id="navUser" style="display:none;">
-    <a href="/" id="linkFeed">Лента</a>
-    <a href="/profile" id="linkProfile">Профиль</a>
+    <a href="/">Лента</a>
+    <a href="/messages" style="color:var(--link); font-weight:bold;">Сообщения</a>
+    <a href="/profile">Профиль</a>
     <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
-    
     <span id="navUsername" style="margin-left: 10px;"></span>
     <button id="btnLogout" style="background:transparent; color:var(--muted); border:1px solid var(--border); padding: 6px 12px;">Выйти</button>
   </div>
 </nav>
-
 <main>
-  <!-- Блок Входа / Регистрации -->
   <section id="authSection">
-    <!-- Форма входа -->
     <div id="loginForm">
       <h3>Вход в Caelo</h3>
       <input id="loginUsername" placeholder="Логин">
@@ -38,30 +31,33 @@
         Нет аккаунта? <a href="#" id="linkToRegister" style="color: var(--link); text-decoration: none;">Зарегистрироваться</a>
       </p>
     </div>
-
-    <!-- Форма регистрации (скрыта по умолчанию) -->
     <div id="registerForm" style="display:none;">
       <h3>Регистрация</h3>
       <input id="regUsername" placeholder="Придумайте логин">
-      <input id="regPassword" type="password" placeholder="Придумайте пароль (мин. 6 символов)">
+      <input id="regPassword" type="password" placeholder="Пароль (мин. 6 символов)">
       <button id="btnRegister" style="width: 100%; margin-top: 10px;">Создать аккаунт</button>
       <p style="text-align: center; margin-top: 15px; font-size: 13px; color: var(--muted);">
         Уже есть аккаунт? <a href="#" id="linkToLogin" style="color: var(--link); text-decoration: none;">Войти</a>
       </p>
     </div>
   </section>
-
-  <!-- Блок настроек (виден только после входа) -->
   <section id="settingsSection" style="display:none;">
     <h3>Настройки профиля</h3>
-    <p>Ваш статус: <span id="statusText"></span></p>
     
+    <div style="display:flex; align-items:center; gap: 15px; margin-bottom: 15px;">
+      <img id="userAvatar" src="" style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border);">
+      <div>
+        <label for="avatarInput" style="display:inline-block; padding: 6px 12px; background: var(--border); border-radius: 6px; cursor:pointer; font-size: 13px; font-weight:bold;">Сменить аватарку</label>
+        <input type="file" id="avatarInput" accept="image/*" style="display:none;">
+      </div>
+    </div>
+
+    <p>Ваш статус: <span id="statusText"></span></p>
     <div id="premiumBox" style="margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
       <h4>Caelo Premium</h4>
       <p style="color: var(--muted);">Купите подписку, чтобы получить галочку и менять цвет ника!</p>
       <button id="btnBuyPremium" style="padding: 10px 20px; background: #ffd700; color: #000;">Купить Premium</button>
     </div>
-
     <div id="colorBox" style="display:none; margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
       <h4>Цвет ника (Premium)</h4>
       <div style="display:flex; gap: 10px; align-items: center;">
@@ -71,70 +67,6 @@
     </div>
   </section>
 </main>
-
 <script src="app.js"></script>
-<script>
-  document.addEventListener('DOMContentLoaded', () => {
-    // Переключение между формами
-    $('linkToRegister')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      $('loginForm').style.display = 'none';
-      $('registerForm').style.display = 'block';
-    });
-
-    $('linkToLogin')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      $('registerForm').style.display = 'none';
-      $('loginForm').style.display = 'block';
-    });
-
-    // Логика регистрации
-    $('btnRegister')?.addEventListener('click', async () => {
-      const username = $('regUsername').value.trim();
-      const password = $('regPassword').value;
-      if (!username || !password) return alert('Заполните все поля');
-      try {
-        const data = await api('/api/register', { method: 'POST', body: JSON.stringify({ username, password }) });
-        token = data.token; 
-        localStorage.setItem('caelo_token', token);
-        alert('Аккаунт успешно создан!');
-        window.location.href = '/'; // Перекидываем на главную
-      } catch(e) { alert(e.message); }
-    });
-
-    // Отображение статуса, если мы уже вошли
-    if (me) {
-      $('authSection').style.display = 'none';
-      $('settingsSection').style.display = 'block';
-      
-      let status = me.role;
-      if (me.isPremium) status += ' + Premium 👑';
-      if (me.isVerified) status += ' + Галочка ✔';
-      $('statusText').textContent = status;
-
-      if (me.isPremium) {
-        $('premiumBox').style.display = 'none';
-        $('colorBox').style.display = 'block';
-        $('colorPicker').value = me.color;
-      }
-    }
-
-    $('btnBuyPremium')?.addEventListener('click', async () => {
-      try {
-        await api('/api/premium/buy', { method: 'POST' });
-        alert('Premium успешно активирован! Обновите страницу.');
-        window.location.reload();
-      } catch(e) { alert(e.message); }
-    });
-
-    $('btnSaveColor')?.addEventListener('click', async () => {
-      try {
-        await api('/api/user/color', { method: 'POST', body: JSON.stringify({ color: $('colorPicker').value }) });
-        alert('Цвет сохранен!');
-        window.location.reload();
-      } catch(e) { alert(e.message); }
-    });
-  });
-</script>
 </body>
 </html>
