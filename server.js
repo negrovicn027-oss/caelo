@@ -10,6 +10,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Настройка статики
 const PUBLIC_DIR = path.join(__dirname, 'public');
 app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
 
@@ -39,6 +40,7 @@ let users = loadJSON(USERS_FILE, {});
 let posts = loadJSON(POSTS_FILE, []);
 let messages = loadJSON(MSGS_FILE, []);
 
+// --- Multer ---
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOADS_DIR),
   filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(file.originalname))
@@ -73,7 +75,6 @@ function findUserByToken(token) {
   return null;
 }
 
-// --- Middleware Auth с проверкой бана ---
 function auth(req, res, next) {
   const raw = req.headers.authorization || '';
   const token = raw.replace(/^Bearer\s+/i, '') || req.query.token;
@@ -81,32 +82,21 @@ function auth(req, res, next) {
   
   if (!user) return res.status(401).json({ error: 'Не авторизован' });
 
-  // Проверка бана
   if (user.banned) {
     if (user.banUntil === null || user.banUntil > Date.now()) {
-      return res.status(403).json({ 
-        error: 'Вы забанены', 
-        banReason: user.banReason || 'Причина не указана',
-        banUntil: user.banUntil
-      });
+      return res.status(403).json({ error: 'Вы забанены', banReason: user.banReason || 'Причина не указана', banUntil: user.banUntil });
     } else {
-      // Срок бана истек
-      user.banned = false;
-      user.banUntil = null;
-      user.banReason = null;
+      user.banned = false; user.banUntil = null; user.banReason = null;
       saveJSON(USERS_FILE, users);
     }
   }
-
   req.user = user;
   next();
 }
 
 function requireRole(minRole) {
   return (req, res, next) => {
-    if ((ROLE_LEVELS[req.user.role] || 0) < (ROLE_LEVELS[minRole] || 99)) {
-      return res.status(403).json({ error: 'Недостаточно прав' });
-    }
+    if ((ROLE_LEVELS[req.user.role] || 0) < (ROLE_LEVELS[minRole] || 99)) return res.status(403).json({ error: 'Недостаточно прав' });
     next();
   };
 }
@@ -145,11 +135,8 @@ app.post('/api/login', async (req, res) => {
   if (!u || !(await bcrypt.compare(password, u.passwordHash))) return res.status(400).json({ error: 'Неверный логин или пароль' });
   
   if (u.banned) {
-    if (u.banUntil === null || u.banUntil > Date.now()) {
-      return res.status(403).json({ error: 'Вы забанены', banReason: u.banReason, banUntil: u.banUntil });
-    } else {
-      u.banned = false; u.banUntil = null; u.banReason = null;
-    }
+    if (u.banUntil === null || u.banUntil > Date.now()) return res.status(403).json({ error: 'Вы забанены', banReason: u.banReason, banUntil: u.banUntil });
+    else { u.banned = false; u.banUntil = null; u.banReason = null; }
   }
 
   u.token = makeToken();
@@ -165,17 +152,13 @@ app.delete('/api/user/delete', auth, (req, res) => {
   const username = req.user.username;
   if (username === OWNER_USER) return res.status(403).json({ error: 'Нельзя удалить аккаунт создателя' });
   
-  // Удаляем юзера
   delete users[username];
-  // Удаляем его посты
   posts = posts.filter(p => p.author !== username);
-  // Удаляем его сообщения
   messages = messages.filter(m => m.from !== username && m.to !== username);
   
   saveJSON(USERS_FILE, users);
   saveJSON(POSTS_FILE, posts);
   saveJSON(MSGS_FILE, messages);
-  
   res.json({ ok: true });
 });
 
@@ -200,6 +183,21 @@ app.post('/api/posts', auth, upload.single('media'), (req, res) => {
   posts.unshift(p); saveJSON(POSTS_FILE, posts); res.json({ post: p });
 });
 
+app.delete('/api/posts/:id', auth, (req, res) => {
+  const postIndex = posts.findIndex(p => p.id === req.params.id);
+  if (postIndex === -1) return res.status(404).json({ error: 'Пост не найден' });
+
+  const post = posts[postIndex];
+  const isAuthor = post.author === req.user.username;
+  const isMod = (ROLE_LEVELS[req.user.role] || 0) >= ROLE_LEVELS.moderator;
+
+  if (!isAuthor && !isMod) return res.status(403).json({ error: 'Вы можете удалять только свои посты' });
+
+  posts.splice(postIndex, 1);
+  saveJSON(POSTS_FILE, posts);
+  res.json({ ok: true });
+});
+
 // --- PROFILE & PREMIUM ---
 app.post('/api/user/avatar', auth, upload.single('avatar'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Файл не загружен' });
@@ -221,10 +219,12 @@ app.post('/api/user/color', auth, (req, res) => {
 app.get('/api/users', auth, (req, res) => {
   res.json({ users: Object.values(users).filter(u => u.username !== req.user.username).map(publicUser) });
 });
+
 app.get('/api/messages/:username', auth, (req, res) => {
   const other = req.params.username;
   res.json({ messages: messages.filter(m => (m.from === req.user.username && m.to === other) || (m.from === other && m.to === req.user.username)).sort((a, b) => a.timestamp - b.timestamp) });
 });
+
 app.post('/api/messages', auth, (req, res) => {
   const { to, text } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Пустое сообщение' });
@@ -232,13 +232,13 @@ app.post('/api/messages', auth, (req, res) => {
   messages.push(msg); saveJSON(MSGS_FILE, messages); res.json({ ok: true, msg });
 });
 
-// --- ADMIN & BANS ---
+// --- ADMIN ---
 app.get('/api/admin/users', auth, requireRole('moderator'), (req, res) => {
   res.json({ users: Object.values(users).map(publicUser) });
 });
 
 app.post('/api/admin/ban', auth, requireRole('moderator'), (req, res) => {
-  const { username, reason, duration } = req.body; // duration в часах или 'permanent'
+  const { username, reason, duration } = req.body;
   const target = users[username];
   if (!target || target.username === req.user.username) return res.status(400).json({ error: 'Ошибка' });
   
@@ -249,10 +249,7 @@ app.post('/api/admin/ban', auth, requireRole('moderator'), (req, res) => {
   target.banned = true;
   target.banReason = reason || 'Без причины';
   target.banUntil = duration === 'permanent' ? null : Date.now() + (Number(duration) * 3600 * 1000);
-  
-  // Сбрасываем токен, чтобы выкинуть его с сайта
-  target.token = null; 
-  target.tokenExpiry = null;
+  target.token = null; target.tokenExpiry = null;
 
   saveJSON(USERS_FILE, users);
   res.json({ ok: true });
@@ -273,9 +270,11 @@ app.post('/api/admin/set-role', auth, requireRole('admin'), (req, res) => {
   if (ROLE_LEVELS[target.role] >= ROLE_LEVELS[req.user.role] || ROLE_LEVELS[req.body.role] >= ROLE_LEVELS[req.user.role]) return res.status(403).json({ error: 'Нет прав' });
   target.role = req.body.role; saveJSON(USERS_FILE, users); res.json({ ok: true });
 });
+
 app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => {
   const t = users[req.body.username]; if(t) { t.isPremium = !t.isPremium; saveJSON(USERS_FILE, users); } res.json({ ok: true });
 });
+
 app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => {
   const t = users[req.body.username]; if(t) { t.isVerified = !t.isVerified; saveJSON(USERS_FILE, users); } res.json({ ok: true });
 });
