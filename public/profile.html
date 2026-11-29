@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caelo - Профиль</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav>
+  <a href="/" id="navBrand">Caelo</a>
+  <div class="nav-links" id="navAuth">
+    <a href="/profile">Войти</a>
+  </div>
+  <div class="nav-links" id="navUser" style="display:none;">
+    <a href="/">Лента</a>
+    <a href="/profile">Профиль</a>
+    <span id="navUsername"></span>
+    <button id="btnLogout">Выйти</button>
+  </div>
+</nav>
+<main>
+  <section id="authSection">
+    <h3>Вход в Caelo</h3>
+    <input id="loginUsername" placeholder="Логин">
+    <input id="loginPassword" type="password" placeholder="Пароль">
+    <button id="btnLogin">Войти</button>
+  </section>
+
+  <section id="settingsSection" style="display:none;">
+    <h3>Настройки профиля</h3>
+    <p>Ваш статус: <span id="statusText"></span></p>
+    
+    <div id="premiumBox" style="margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
+      <h4>Caelo Premium</h4>
+      <p style="color: var(--muted);">Купите подписку, чтобы получить галочку и менять цвет ника!</p>
+      <button id="btnBuyPremium">Купить за 100₽</button>
+    </div>
+
+    <div id="colorBox" style="display:none; margin-top:20px;">
+      <h4>Цвет ника (Premium)</h4>
+      <input type="color" id="colorPicker" value="#e6edf3" style="height: 40px; width: 80px; cursor:pointer;">
+      <button id="btnSaveColor">Сохранить цвет</button>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    if (me) {
+      $('authSection').style.display = 'none';
+      $('settingsSection').style.display = 'block';
+      
+      let status = me.role;
+      if (me.isPremium) status += ' + Premium 👑';
+      if (me.isVerified) status += ' + Галочка ✔';
+      $('statusText').textContent = status;
+
+      if (me.isPremium) {
+        $('premiumBox').style.display = 'none';
+        $('colorBox').style.display = 'block';
+        $('colorPicker').value = me.color;
+      }
+    }
+
+    $('btnBuyPremium')?.addEventListener('click', async () => {
+      try {
+        await api('/api/premium/buy', { method: 'POST' });
+        alert('Premium успешно активирован! Обновите страницу.');
+        window.location.reload();
+      } catch(e) { alert(e.message); }
+    });
+
+    $('btnSaveColor')?.addEventListener('click', async () => {
+      try {
+        await api('/api/user/color', { method: 'POST', body: JSON.stringify({ color: $('colorPicker').value }) });
+        alert('Цвет сохранен!');
+        window.location.reload();
+      } catch(e) { alert(e.message); }
+    });
+  });
+</script>
+</body>
+</html>
