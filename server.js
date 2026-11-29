@@ -9,23 +9,33 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Жестко указываем папку public
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 // Раздача статики
 app.use(express.static(PUBLIC_DIR));
 
-// Принудительный маршрут для главной страницы
+// --- РЕНТГЕН (проверка файлов) ---
+app.get('/debug-files', (req, res) => {
+  try {
+    const files = fs.readdirSync(PUBLIC_DIR);
+    res.json({ 
+      status: "OK", 
+      path: PUBLIC_DIR, 
+      filesInPublic: files 
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Явный маршрут для главной страницы
 app.get('/', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'), (err) => {
-    if (err) {
-      console.error("ОШИБКА: Файл index.html не найден в папке public!");
-      res.status(404).send("Файл index.html не найден. Проверь папку public на GitHub.");
-    }
+    if (err) res.status(404).send("Файл index.html не найден в папке public!");
   });
 });
 
-// --- Дальше твой код базы данных ---
+// --- БАЗА ДАННЫХ ---
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const POSTS_FILE = path.join(DATA_DIR, 'posts.json');
@@ -134,7 +144,6 @@ app.post('/api/logout', auth, (req, res) => {
 });
 
 app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }));
-
 app.get('/api/posts', auth, (req, res) => res.json({ posts }));
 
 app.post('/api/posts', auth, (req, res) => {
