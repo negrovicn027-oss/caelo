@@ -3,25 +3,39 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23238636'/%3E%3Ctext x='50' y='72' font-size='68' text-anchor='middle' fill='white' font-family='Arial,sans-serif' font-weight='900'%3EC%3C/text%3E%3C/svg%3E">
   <title>Caelo - Профиль</title>
   <link rel="stylesheet" href="style.css">
+  <script>
+    const savedTheme = localStorage.getItem('caelo_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  </script>
 </head>
 <body>
-<nav>
+<nav class="glass">
   <a href="/" id="navBrand">Caelo</a>
-  <div class="nav-links" id="navAuth"><a href="/profile">Войти / Регистрация</a></div>
+  <div class="nav-links" id="navAuth">
+    <label class="theme-switch">
+      <input type="checkbox" id="themeToggleCheckbox">
+      <span class="slider round"></span>
+    </label>
+    <a href="/profile" class="btn-auth">Войти / Регистрация</a>
+  </div>
   <div class="nav-links" id="navUser" style="display:none;">
     <a href="/">Лента</a>
     <a href="/messages">Сообщения</a>
     <a href="/profile">Профиль</a>
     <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
     <span id="navUsername" style="margin-left: 10px;"></span>
-    <button id="btnLogout" style="background:transparent; color:var(--muted); border:1px solid var(--border); padding: 6px 12px;">Выйти</button>
+    <label class="theme-switch">
+      <input type="checkbox" id="themeToggleCheckbox">
+      <span class="slider round"></span>
+    </label>
+    <button id="btnLogout" class="btn-logout">Выйти</button>
   </div>
 </nav>
 <main>
-  <section id="authSection">
+  <section id="authSection" class="glass">
     <div id="loginForm">
       <h3>Вход в Caelo</h3>
       <input id="loginUsername" placeholder="Логин">
@@ -42,13 +56,14 @@
     </div>
   </section>
   
-  <section id="settingsSection" style="display:none;">
+  <section id="settingsSection" class="glass" style="display:none;">
     <h3>Настройки профиля</h3>
     <div style="display:flex; align-items:center; gap: 15px; margin-bottom: 15px;">
       <img id="userAvatar" src="" style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border);">
       <div>
-        <label for="avatarInput" style="display:inline-block; padding: 6px 12px; background: var(--border); border-radius: 6px; cursor:pointer; font-size: 13px; font-weight:bold;">Сменить аватарку</label>
-        <input type="file" id="avatarInput" accept="image/*" style="display:none;">
+        <label for="avatarInput" class="file-label">📷 Сменить аватарку
+          <input type="file" id="avatarInput" accept="image/*" style="display:none;">
+        </label>
       </div>
     </div>
     <p>Ваш статус: <span id="statusText"></span></p>
@@ -56,7 +71,7 @@
     <div id="premiumBox" style="margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
       <h4>Caelo Premium</h4>
       <p style="color: var(--muted);">Купите подписку, чтобы получить галочку и менять цвет ника!</p>
-      <button id="btnBuyPremium" style="padding: 10px 20px; background: #ffd700; color: #000;">Купить Premium</button>
+      <button id="btnBuyPremium" style="padding: 10px 20px; background: rgba(255, 215, 0, 0.8) !important; color: #000 !important;">Купить Premium</button>
     </div>
     
     <div id="colorBox" style="display:none; margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
@@ -65,6 +80,14 @@
         <input type="color" id="colorPicker" value="#e6edf3" style="height: 40px; width: 80px; cursor:pointer;">
         <button id="btnSaveColor">Сохранить цвет</button>
       </div>
+    </div>
+
+    <!-- КЛЮЧИ ДОСТУПА -->
+    <div style="margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
+      <h4>🔑 Ключ доступа (API)</h4>
+      <p style="color: var(--muted); font-size: 13px;">Используй этот ключ для доступа к Caelo API без пароля.</p>
+      <code id="accessKeyValue" style="display:block; padding:10px; background:var(--bg); border-radius:8px; margin:10px 0; font-family:monospace; font-size:13px; word-break:break-all;">Ключ не создан</code>
+      <button id="btnGenKey">Сгенерировать ключ</button>
     </div>
 
     <div class="danger-zone">
