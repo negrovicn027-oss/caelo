@@ -26,16 +26,32 @@
 </nav>
 
 <main>
+  <!-- Блок Входа / Регистрации -->
   <section id="authSection">
-    <h3>Вход в Caelo</h3>
-    <input id="loginUsername" placeholder="Логин">
-    <input id="loginPassword" type="password" placeholder="Пароль">
-    <button id="btnLogin" style="width: 100%; margin-top: 10px;">Войти</button>
-    <p style="text-align: center; margin-top: 10px; font-size: 13px; color: var(--muted);">
-      Нет аккаунта? <a href="#" style="color: var(--link);">Регистрация скоро появится</a>
-    </p>
+    <!-- Форма входа -->
+    <div id="loginForm">
+      <h3>Вход в Caelo</h3>
+      <input id="loginUsername" placeholder="Логин">
+      <input id="loginPassword" type="password" placeholder="Пароль">
+      <button id="btnLogin" style="width: 100%; margin-top: 10px;">Войти</button>
+      <p style="text-align: center; margin-top: 15px; font-size: 13px; color: var(--muted);">
+        Нет аккаунта? <a href="#" id="linkToRegister" style="color: var(--link); text-decoration: none;">Зарегистрироваться</a>
+      </p>
+    </div>
+
+    <!-- Форма регистрации (скрыта по умолчанию) -->
+    <div id="registerForm" style="display:none;">
+      <h3>Регистрация</h3>
+      <input id="regUsername" placeholder="Придумайте логин">
+      <input id="regPassword" type="password" placeholder="Придумайте пароль (мин. 6 символов)">
+      <button id="btnRegister" style="width: 100%; margin-top: 10px;">Создать аккаунт</button>
+      <p style="text-align: center; margin-top: 15px; font-size: 13px; color: var(--muted);">
+        Уже есть аккаунт? <a href="#" id="linkToLogin" style="color: var(--link); text-decoration: none;">Войти</a>
+      </p>
+    </div>
   </section>
 
+  <!-- Блок настроек (виден только после входа) -->
   <section id="settingsSection" style="display:none;">
     <h3>Настройки профиля</h3>
     <p>Ваш статус: <span id="statusText"></span></p>
@@ -43,7 +59,7 @@
     <div id="premiumBox" style="margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
       <h4>Caelo Premium</h4>
       <p style="color: var(--muted);">Купите подписку, чтобы получить галочку и менять цвет ника!</p>
-      <button id="btnBuyPremium" class="btn-premium" style="padding: 10px 20px;">Купить за 100₽</button>
+      <button id="btnBuyPremium" style="padding: 10px 20px; background: #ffd700; color: #000;">Купить Premium</button>
     </div>
 
     <div id="colorBox" style="display:none; margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
@@ -59,6 +75,34 @@
 <script src="app.js"></script>
 <script>
   document.addEventListener('DOMContentLoaded', () => {
+    // Переключение между формами
+    $('linkToRegister')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      $('loginForm').style.display = 'none';
+      $('registerForm').style.display = 'block';
+    });
+
+    $('linkToLogin')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      $('registerForm').style.display = 'none';
+      $('loginForm').style.display = 'block';
+    });
+
+    // Логика регистрации
+    $('btnRegister')?.addEventListener('click', async () => {
+      const username = $('regUsername').value.trim();
+      const password = $('regPassword').value;
+      if (!username || !password) return alert('Заполните все поля');
+      try {
+        const data = await api('/api/register', { method: 'POST', body: JSON.stringify({ username, password }) });
+        token = data.token; 
+        localStorage.setItem('caelo_token', token);
+        alert('Аккаунт успешно создан!');
+        window.location.href = '/'; // Перекидываем на главную
+      } catch(e) { alert(e.message); }
+    });
+
+    // Отображение статуса, если мы уже вошли
     if (me) {
       $('authSection').style.display = 'none';
       $('settingsSection').style.display = 'block';
