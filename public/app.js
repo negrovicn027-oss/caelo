@@ -2,23 +2,24 @@ const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('caelo_token') || null;
 let me = null;
 
-// --- СМЕНА ТЕМЫ ---
+// --- СМЕНА ТЕМЫ (ПОЛЗУНОК) ---
 function initTheme() {
   const savedTheme = localStorage.getItem('caelo_theme') || 'dark';
   document.documentElement.setAttribute('data-theme', savedTheme);
   
-  document.querySelectorAll('#btnThemeToggle').forEach(btn => {
-    btn.textContent = savedTheme === 'dark' ? '🌙' : '☀️';
-    btn.onclick = () => {
-      const current = document.documentElement.getAttribute('data-theme');
-      const next = current === 'dark' ? 'light' : 'dark';
+  const checkboxes = document.querySelectorAll('#themeToggleCheckbox');
+  checkboxes.forEach(cb => {
+    // Если тема светлая, ползунок включен (вправо), если темная - выключен (влево)
+    cb.checked = (savedTheme === 'light'); 
+    
+    cb.addEventListener('change', () => {
+      const next = cb.checked ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('caelo_theme', next);
       
-      document.querySelectorAll('#btnThemeToggle').forEach(b => {
-        b.textContent = next === 'dark' ? '🌙' : '☀️';
-      });
-    };
+      // Синхронизируем все переключатели на странице
+      checkboxes.forEach(c => c.checked = cb.checked);
+    });
   });
 }
 
@@ -61,7 +62,6 @@ async function api(path, opts = {}) {
 
 function updateNav() {
   const loggedIn = !!me;
-  // КЛЮЧЕВОЕ ИЗМЕНЕНИЕ: Если залогинен, скрываем кнопку "Войти", показываем меню.
   if ($('navAuth')) $('navAuth').style.display = loggedIn ? 'none' : 'flex';
   if ($('navUser')) $('navUser').style.display = loggedIn ? 'flex' : 'none';
   
@@ -101,7 +101,6 @@ async function initApp() {
   }
 }
 
-// --- ПРОФИЛЬ ---
 function initProfilePage() {
   $('linkToRegister')?.addEventListener('click', (e) => { e.preventDefault(); $('loginForm').style.display='none'; $('registerForm').style.display='block'; });
   $('linkToLogin')?.addEventListener('click', (e) => { e.preventDefault(); $('registerForm').style.display='none'; $('loginForm').style.display='block'; });
@@ -173,7 +172,6 @@ function initProfilePage() {
   });
 }
 
-// --- ЛЕНТА ---
 function initFeedPage() {
   if (!me) {
     $('posts').innerHTML = '<p style="text-align:center; color:var(--muted); padding: 20px;">Пожалуйста, <a href="/profile" style="color:var(--link);">войдите</a>.</p>';
@@ -252,7 +250,6 @@ window.deletePost = async (id) => {
   } catch(e) { showToast(e.message); }
 };
 
-// --- МЕССЕНДЖЕР ---
 let currentChatUser = null;
 let chatInterval = null;
 
@@ -319,7 +316,6 @@ async function sendMessage() {
   } catch(e) { showToast(e.message); }
 }
 
-// --- АДМИНКА ---
 async function loadAdminUsers() {
   const box = $('adminUsers'); if (!box) return;
   try {
