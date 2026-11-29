@@ -3,32 +3,46 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23238636'/%3E%3Ctext x='50' y='72' font-size='68' text-anchor='middle' fill='white' font-family='Arial,sans-serif' font-weight='900'%3EC%3C/text%3E%3C/svg%3E">
   <title>Caelo - Админка</title>
   <link rel="stylesheet" href="style.css">
+  <script>
+    const savedTheme = localStorage.getItem('caelo_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  </script>
 </head>
 <body>
-<nav>
+<nav class="glass">
   <a href="/" id="navBrand">Caelo</a>
-  <div class="nav-links" id="navAuth"><a href="/profile">Войти / Регистрация</a></div>
+  <div class="nav-links" id="navAuth">
+    <label class="theme-switch">
+      <input type="checkbox" id="themeToggleCheckbox">
+      <span class="slider round"></span>
+    </label>
+    <a href="/profile" class="btn-auth">Войти / Регистрация</a>
+  </div>
   <div class="nav-links" id="navUser" style="display:none;">
     <a href="/">Лента</a>
     <a href="/messages">Сообщения</a>
     <a href="/profile">Профиль</a>
     <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
     <span id="navUsername" style="margin-left: 10px;"></span>
-    <button id="btnLogout" style="background:transparent; color:var(--muted); border:1px solid var(--border); padding: 6px 12px;">Выйти</button>
+    <label class="theme-switch">
+      <input type="checkbox" id="themeToggleCheckbox">
+      <span class="slider round"></span>
+    </label>
+    <button id="btnLogout" class="btn-logout">Выйти</button>
   </div>
 </nav>
 <main>
-  <section>
+  <section class="glass">
     <h3>Управление пользователями</h3>
     <div id="adminUsers"></div>
   </section>
 </main>
 
 <div id="banModal" class="modal-overlay" style="display:none;">
-  <div class="modal-content">
+  <div class="modal-content glass">
     <h3>Забанить <span id="banTargetName"></span></h3>
     <input type="hidden" id="banTargetUsername">
     <label>Причина бана:</label>
@@ -43,7 +57,7 @@
     </select>
     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top: 20px;">
       <button id="btnCancelBan" style="background:transparent; border:1px solid var(--border); color:var(--text);">Отмена</button>
-      <button id="btnConfirmBan" style="background:var(--danger); color:#fff;">Забанить</button>
+      <button id="btnConfirmBan" style="background:rgba(207,34,46,0.8) !important; color:#fff;">Забанить</button>
     </div>
   </div>
 </div>
