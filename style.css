@@ -1,0 +1,10 @@
+* { box-sizing: border-box; }
+body { font-family: system-ui, sans-serif; margin: 0; background: #0e1116; color: #e6edf3; }
+nav { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: #161b22; border-bottom: 1px solid #30363d; }
+nav button, main button { background: #238636; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; margin-left: 6px; }
+main { max-width: 800px; margin: 20px auto; padding: 0 16px; }
+input, textarea { width: 100%; padding: 8px; margin: 6px 0; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; }
+.post { border: 1px solid #30363d; border-radius: 6px; padding: 10px; margin: 10px 0; background: #161b22; }
+.post-head { font-size: .85em; color: #8b949e; margin-bottom: 6px; }
+.admin-user { padding: 8px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#banScreen { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; padding: 20px; text-align: center; }
