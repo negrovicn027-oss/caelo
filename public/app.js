@@ -2,6 +2,26 @@ const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('caelo_token') || null;
 let me = null;
 
+// --- СМЕНА ТЕМЫ ---
+function initTheme() {
+  const savedTheme = localStorage.getItem('caelo_theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', savedTheme);
+  
+  document.querySelectorAll('#btnThemeToggle').forEach(btn => {
+    btn.textContent = savedTheme === 'dark' ? '🌙' : '☀️';
+    btn.onclick = () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('caelo_theme', next);
+      
+      document.querySelectorAll('#btnThemeToggle').forEach(b => {
+        b.textContent = next === 'dark' ? '🌙' : '☀️';
+      });
+    };
+  });
+}
+
 function showToast(message, isError = true) {
   let container = $('toast-container');
   if (!container) { container = document.createElement('div'); container.id = 'toast-container'; document.body.appendChild(container); }
@@ -13,13 +33,12 @@ function showToast(message, isError = true) {
 
 function showBanScreen(reason, banUntil) {
   const overlay = document.createElement('div');
-  overlay.className = 'ban-overlay';
-  overlay.style = "position:fixed; inset:0; background:#0e1116; color:#e6edf3; z-index:99999; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px;";
+  overlay.style = "position:fixed; inset:0; background:var(--bg); color:var(--text); z-index:99999; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px;";
   let timeText = banUntil ? new Date(banUntil).toLocaleString() : "Навсегда";
   overlay.innerHTML = `
-    <h1 style="color:#f85149; font-size:32px; margin-bottom:10px;">Вы забанены</h1>
+    <h1 style="color:var(--danger); font-size:32px; margin-bottom:10px;">Вы забанены</h1>
     <p style="font-size:18px; margin:5px 0;"><b>Причина:</b> ${reason}</p>
-    <p style="font-size:16px; color:#8b949e; margin:5px 0;">Разблокировка: ${timeText}</p>
+    <p style="font-size:16px; color:var(--muted); margin:5px 0;">Разблокировка: ${timeText}</p>
     <button onclick="localStorage.removeItem('caelo_token'); window.location.href='/'" style="margin-top:20px; padding:10px 20px; font-size:16px;">Выйти</button>
   `;
   document.body.appendChild(overlay);
@@ -65,12 +84,13 @@ async function loadMe() {
 }
 
 async function initApp() {
+  initTheme();
   await loadMe(); 
   $('btnLogout')?.addEventListener('click', () => { token = null; localStorage.removeItem('caelo_token'); window.location.href = '/'; });
 
   if ($('loginForm')) initProfilePage();
   if ($('posts')) initFeedPage();
-  if ($('chatWindow') || $('chatHeader')) initMessagesPage();
+  if ($('chatHeader')) initMessagesPage();
   
   if ($('adminUsers')) {
     if (!me) window.location.href = '/profile'; 
@@ -79,7 +99,6 @@ async function initApp() {
   }
 }
 
-// --- ПРОФИЛЬ ---
 function initProfilePage() {
   $('linkToRegister')?.addEventListener('click', (e) => { e.preventDefault(); $('loginForm').style.display='none'; $('registerForm').style.display='block'; });
   $('linkToLogin')?.addEventListener('click', (e) => { e.preventDefault(); $('registerForm').style.display='none'; $('loginForm').style.display='block'; });
@@ -151,7 +170,6 @@ function initProfilePage() {
   });
 }
 
-// --- ЛЕНТА ---
 function initFeedPage() {
   if (!me) {
     $('posts').innerHTML = '<p style="text-align:center; color:var(--muted); padding: 20px;">Пожалуйста, <a href="/profile" style="color:var(--link);">войдите</a>.</p>';
@@ -230,7 +248,6 @@ window.deletePost = async (id) => {
   } catch(e) { showToast(e.message); }
 };
 
-// --- МЕССЕНДЖЕР ---
 let currentChatUser = null;
 let chatInterval = null;
 
@@ -297,7 +314,6 @@ async function sendMessage() {
   } catch(e) { showToast(e.message); }
 }
 
-// --- АДМИНКА ---
 async function loadAdminUsers() {
   const box = $('adminUsers'); if (!box) return;
   try {
