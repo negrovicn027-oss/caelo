@@ -14,11 +14,12 @@ async function api(path, opts = {}) {
 function updateNav() {
   const loggedIn = !!me;
   if ($('navUser')) $('navUser').style.display = loggedIn ? 'flex' : 'none';
-  if ($('navAuth')) $('navAuth').style.display = loggedIn ? 'none' : 'flex';
+  if ($('navAuth')) $('navAuth').style.display = loggedIn ? 'flex' : 'none';
   if (loggedIn && $('navUsername')) {
-    $('navUsername').innerHTML = `<span style="color:${me.color}; font-weight:bold;">${me.username}</span>`;
-    if (me.isVerified) $('navUsername').innerHTML += ' <span class="verified-badge">✔</span>';
-    if (me.isPremium) $('navUsername').innerHTML += ' <span class="premium-crown">👑</span>';
+    let html = `<span style="color:${me.color}; font-weight:bold;">${me.username}</span>`;
+    if (me.isVerified) html += ' <span class="verified-badge">✔</span>';
+    if (me.isPremium) html += ' <span class="premium-crown">👑</span>';
+    $('navUsername').innerHTML = html;
   }
 }
 
@@ -44,25 +45,36 @@ function initAuth() {
 document.addEventListener('DOMContentLoaded', async () => {
   await loadMe();
   initAuth();
-  // Если мы на главной странице — грузим ленту
+
+  // Логика для главной страницы
   if ($('posts')) {
-    try {
-      const { posts } = await api('/api/posts');
-      const box = $('posts'); box.innerHTML = '';
-      posts.forEach(p => {
-        const el = document.createElement('div'); el.className = 'post';
-        let badges = '';
-        if (p.isVerified) badges += ' <span class="verified-badge">✔</span>';
-        if (p.isPremium) badges += ' <span class="premium-crown">👑</span>';
-        el.innerHTML = `
-          <div class="post-head">
-            <span class="post-author" style="color:${p.authorColor};">${p.author}</span>${badges}
-            <span style="color: var(--muted); font-size: 13px;">— ${new Date(p.createdAt).toLocaleString()}</span>
-          </div>
-          <div class="post-body">${p.text}</div>
-        `;
-        box.appendChild(el);
-      });
-    } catch(e) { if ($('posts')) $('posts').textContent = 'Ошибка загрузки'; }
+    if (!me) {
+      // Если не залогинен — не грузим посты, а пишем просьбу войти
+      $('posts').innerHTML = '<p style="text-align:center; color:var(--muted); padding: 20px;">Пожалуйста, <a href="/profile" style="color:var(--link);">войдите</a> или зарегистрируйтесь, чтобы видеть ленту.</p>';
+      if ($('postText')) $('postText').style.display = 'none';
+      if ($('btnPost')) $('btnPost').style.display = 'none';
+    } else {
+      // Грузим посты, только если мы авторизованы
+      try {
+        const { posts } = await api('/api/posts');
+        const box = $('posts'); box.innerHTML = '';
+        posts.forEach(p => {
+          const el = document.createElement('div'); el.className = 'post';
+          let badges = '';
+          if (p.isVerified) badges += ' <span class="verified-badge">✔</span>';
+          if (p.isPremium) badges += ' <span class="premium-crown">👑</span>';
+          el.innerHTML = `
+            <div class="post-head">
+              <span class="post-author" style="color:${p.authorColor};">${p.author}</span>${badges}
+              <span style="color: var(--muted); font-size: 13px;">— ${new Date(p.createdAt).toLocaleString()}</span>
+            </div>
+            <div class="post-body">${p.text}</div>
+          `;
+          box.appendChild(el);
+        });
+      } catch(e) { 
+        $('posts').textContent = 'Ошибка загрузки ленты'; 
+      }
+    }
   }
 });
