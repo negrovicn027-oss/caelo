@@ -10,42 +10,27 @@
 <body>
 <nav>
   <a href="/" id="navBrand">Caelo</a>
-  
-  <div class="nav-links" id="navAuth">
-    <a href="/profile">Войти / Регистрация</a>
-  </div>
-
+  <div class="nav-links" id="navAuth"><a href="/profile">Войти / Регистрация</a></div>
   <div class="nav-links" id="navUser" style="display:none;">
-    <a href="/" id="linkFeed">Лента</a>
-    <a href="/profile" id="linkProfile">Профиль</a>
+    <a href="/">Лента</a>
+    <a href="/messages" style="color:var(--link); font-weight:bold;">Сообщения</a>
+    <a href="/profile">Профиль</a>
     <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
-    
     <span id="navUsername" style="margin-left: 10px;"></span>
     <button id="btnLogout" style="background:transparent; color:var(--muted); border:1px solid var(--border); padding: 6px 12px;">Выйти</button>
   </div>
 </nav>
-
 <main>
   <section id="feedSection">
     <h3>Лента</h3>
     <textarea id="postText" placeholder="Что нового?"></textarea>
-    <button id="btnPost" style="display:block; margin-left:auto;">Опубликовать</button>
+    <div style="display:flex; justify-content: space-between; align-items: center; margin-top: 10px;">
+      <input type="file" id="mediaInput" accept="image/*,video/*,audio/*" style="width: 200px; padding: 5px; border: none; background: transparent;">
+      <button id="btnPost">Опубликовать</button>
+    </div>
     <div id="posts"></div>
   </section>
 </main>
-
 <script src="app.js"></script>
-<script>
-  // Логика отправки поста для главной страницы
-  $('btnPost')?.addEventListener('click', async () => {
-    const text = $('postText').value.trim(); 
-    if(!text) return;
-    try { 
-      await api('/api/posts', {method:'POST', body: JSON.stringify({text})}); 
-      $('postText').value=''; 
-      window.location.reload(); 
-    } catch(e){ alert(e.message); }
-  });
-</script>
 </body>
 </html>
