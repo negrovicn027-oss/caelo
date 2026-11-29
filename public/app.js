@@ -11,16 +11,11 @@ function showToast(message, isError = true) {
   setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 3500);
 }
 
-// Показ экрана бана
 function showBanScreen(reason, banUntil) {
   const overlay = document.createElement('div');
+  overlay.className = 'ban-overlay';
   overlay.style = "position:fixed; inset:0; background:#0e1116; color:#e6edf3; z-index:99999; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px;";
-  
-  let timeText = "Навсегда";
-  if (banUntil) {
-    timeText = new Date(banUntil).toLocaleString();
-  }
-
+  let timeText = banUntil ? new Date(banUntil).toLocaleString() : "Навсегда";
   overlay.innerHTML = `
     <h1 style="color:#f85149; font-size:32px; margin-bottom:10px;">Вы забанены</h1>
     <p style="font-size:18px; margin:5px 0;"><b>Причина:</b> ${reason}</p>
@@ -37,11 +32,7 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers });
   let data = null; try { data = await res.json(); } catch {}
   
-  if (res.status === 403 && data && data.banReason) {
-    showBanScreen(data.banReason, data.banUntil);
-    throw new Error('Banned');
-  }
-
+  if (res.status === 403 && data && data.banReason) { showBanScreen(data.banReason, data.banUntil); throw new Error('Banned'); }
   if (!res.ok) {
     if (res.status === 401) { token = null; localStorage.removeItem('caelo_token'); }
     throw new Error((data && data.error) || `Ошибка ${res.status}`);
@@ -79,7 +70,7 @@ async function initApp() {
 
   if ($('loginForm')) initProfilePage();
   if ($('posts')) initFeedPage();
-  if ($('chatWindow')) initMessagesPage();
+  if ($('chatWindow') || $('chatHeader')) initMessagesPage();
   
   if ($('adminUsers')) {
     if (!me) window.location.href = '/profile'; 
@@ -142,15 +133,12 @@ function initProfilePage() {
       if($('colorBox')) { $('colorBox').style.display = 'block'; $('colorPicker').value = me.color; }
     }
 
-    // УДАЛЕНИЕ АККАУНТА
     $('btnDeleteAccount')?.addEventListener('click', async () => {
       if (me.role === 'owner') return showToast('Нельзя удалить аккаунт создателя');
       if (!confirm('ВЫ УВЕРЕНЫ? Все ваши посты и сообщения будут удалены навсегда. Это действие необратимо.')) return;
-      
       try {
         await api('/api/user/delete', { method: 'DELETE' });
-        token = null; localStorage.removeItem('caelo_token');
-        window.location.href = '/';
+        token = null; localStorage.removeItem('caelo_token'); window.location.href = '/';
       } catch(e) { showToast(e.message); }
     });
   }
@@ -171,37 +159,51 @@ function initFeedPage() {
     return;
   }
 
-  api('/api/posts').then(({ posts }) => {
-    const box = $('posts'); box.innerHTML = '';
-    posts.forEach(p => {
-      const el = document.createElement('div'); el.className = 'post';
-      let badges = (p.isVerified ? ' <span class="verified-badge">✔</span>' : '') + (p.isPremium ? ' <span class="premium-crown">👑</span>' : '');
-      let avatarHtml = p.avatar ? `<img src="${p.avatar}" class="post-avatar">` : `<div class="post-avatar placeholder">${p.author[0]}</div>`;
-      
-      let mediaHtml = '';
-      if (p.mediaUrl) {
-        if (p.mediaType === 'image') mediaHtml = `<img src="${p.mediaUrl}" class="post-media">`;
-        else if (p.mediaType === 'video') mediaHtml = `<video src="${p.mediaUrl}" controls class="post-media"></video>`;
-        else if (p.mediaType === 'audio') mediaHtml = `<audio src="${p.mediaUrl}" controls style="width:100%; margin-top:10px;"></audio>`;
-      }
+  const loadFeed = async () => {
+    try {
+      const { posts } = await api('/api/posts');
+      const box = $('posts'); box.innerHTML = '';
+      const roleLevels = { owner: 5, head_admin: 4, admin: 3, moderator: 2, event_moderator: 1, user: 0 };
+      const myLevel = roleLevels[me.role] || 0;
 
-      el.innerHTML = `
-        <div class="post-layout">
-          ${avatarHtml}
-          <div class="post-content">
-            <div class="post-head">
-              <span class="post-author" style="color:${p.authorColor};">${p.author}</span>${badges}
-              <span style="color: var(--muted); font-size: 13px;">— ${new Date(p.createdAt).toLocaleString()}</span>
+      posts.forEach(p => {
+        const el = document.createElement('div'); el.className = 'post';
+        let badges = (p.isVerified ? ' <span class="verified-badge">✔</span>' : '') + (p.isPremium ? ' <span class="premium-crown">👑</span>' : '');
+        let avatarHtml = p.avatar ? `<img src="${p.avatar}" class="post-avatar">` : `<div class="post-avatar placeholder">${p.author[0]}</div>`;
+        
+        let mediaHtml = '';
+        if (p.mediaUrl) {
+          if (p.mediaType === 'image') mediaHtml = `<img src="${p.mediaUrl}" class="post-media">`;
+          else if (p.mediaType === 'video') mediaHtml = `<video src="${p.mediaUrl}" controls class="post-media"></video>`;
+          else if (p.mediaType === 'audio') mediaHtml = `<audio src="${p.mediaUrl}" controls style="width:100%; margin-top:10px;"></audio>`;
+        }
+
+        const canDelete = (p.author === me.username) || (myLevel >= 2);
+        const deleteBtn = canDelete ? `<button class="post-delete-btn" onclick="deletePost('${p.id}')" title="Удалить пост">🗑️</button>` : '';
+
+        el.innerHTML = `
+          <div class="post-layout">
+            ${avatarHtml}
+            <div class="post-content">
+              <div class="post-head" style="display:flex; justify-content:space-between; align-items:start;">
+                <div>
+                  <span class="post-author" style="color:${p.authorColor};">${p.author}</span>${badges}
+                  <span style="color: var(--muted); font-size: 13px;">— ${new Date(p.createdAt).toLocaleString()}</span>
+                </div>
+                ${deleteBtn}
+              </div>
+              ${p.text ? `<div class="post-body">${p.text}</div>` : ''}
+              ${mediaHtml}
             </div>
-            ${p.text ? `<div class="post-body">${p.text}</div>` : ''}
-            ${mediaHtml}
           </div>
-        </div>
-      `;
-      box.appendChild(el);
-    });
-    if (!posts.length) box.innerHTML = '<p style="color:var(--muted); text-align:center;">Постов пока нет.</p>';
-  }).catch(e => { $('posts').textContent = 'Ошибка'; });
+        `;
+        box.appendChild(el);
+      });
+      if (!posts.length) box.innerHTML = '<p style="color:var(--muted); text-align:center;">Постов пока нет.</p>';
+    } catch(e) { $('posts').textContent = 'Ошибка загрузки ленты'; }
+  };
+
+  loadFeed();
 
   $('btnPost')?.addEventListener('click', async () => {
     const text = $('postText').value.trim();
@@ -214,10 +216,19 @@ function initFeedPage() {
     try { 
       await api('/api/posts', {method:'POST', body: formData}); 
       $('postText').value=''; if($('mediaInput')) $('mediaInput').value=''; 
-      window.location.reload(); 
+      loadFeed(); 
     } catch(e){ showToast(e.message); }
   });
 }
+
+window.deletePost = async (id) => {
+  if (!confirm('Вы уверены, что хотите удалить этот пост?')) return;
+  try {
+    await api('/api/posts/' + id, { method: 'DELETE' });
+    showToast('Пост успешно удален', false);
+    window.location.reload(); 
+  } catch(e) { showToast(e.message); }
+};
 
 // --- МЕССЕНДЖЕР ---
 let currentChatUser = null;
@@ -330,7 +341,6 @@ async function loadAdminUsers() {
   } catch(e) { box.textContent = 'Ошибка'; }
 }
 
-// Модалка бана
 window.openBanModal = (username) => {
   $('banTargetUsername').value = username;
   $('banTargetName').textContent = username;
