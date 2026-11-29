@@ -61,8 +61,10 @@ async function api(path, opts = {}) {
 
 function updateNav() {
   const loggedIn = !!me;
+  // КЛЮЧЕВОЕ ИЗМЕНЕНИЕ: Если залогинен, скрываем кнопку "Войти", показываем меню.
+  if ($('navAuth')) $('navAuth').style.display = loggedIn ? 'none' : 'flex';
   if ($('navUser')) $('navUser').style.display = loggedIn ? 'flex' : 'none';
-  if ($('navAuth')) $('navAuth').style.display = loggedIn ? 'flex' : 'none';
+  
   if (loggedIn) {
     if ($('navUsername')) {
       let html = '';
@@ -99,6 +101,7 @@ async function initApp() {
   }
 }
 
+// --- ПРОФИЛЬ ---
 function initProfilePage() {
   $('linkToRegister')?.addEventListener('click', (e) => { e.preventDefault(); $('loginForm').style.display='none'; $('registerForm').style.display='block'; });
   $('linkToLogin')?.addEventListener('click', (e) => { e.preventDefault(); $('registerForm').style.display='none'; $('loginForm').style.display='block'; });
@@ -170,6 +173,7 @@ function initProfilePage() {
   });
 }
 
+// --- ЛЕНТА ---
 function initFeedPage() {
   if (!me) {
     $('posts').innerHTML = '<p style="text-align:center; color:var(--muted); padding: 20px;">Пожалуйста, <a href="/profile" style="color:var(--link);">войдите</a>.</p>';
@@ -248,6 +252,7 @@ window.deletePost = async (id) => {
   } catch(e) { showToast(e.message); }
 };
 
+// --- МЕССЕНДЖЕР ---
 let currentChatUser = null;
 let chatInterval = null;
 
@@ -314,6 +319,7 @@ async function sendMessage() {
   } catch(e) { showToast(e.message); }
 }
 
+// --- АДМИНКА ---
 async function loadAdminUsers() {
   const box = $('adminUsers'); if (!box) return;
   try {
