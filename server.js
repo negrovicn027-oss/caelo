@@ -203,7 +203,7 @@ app.post('/api/admin/unban-user', auth, requireRole('moderator'), (req, res) => 
   target.banned = false; target.banUntil = null; delete target.banReason;
   saveJSON(USERS_FILE, users);
   res.json({ ok: true });
-});
+}); 
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => console.log(`[nbss] listening on ${PORT}`));
