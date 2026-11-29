@@ -2,22 +2,16 @@ const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('caelo_token') || null;
 let me = null;
 
-// --- СМЕНА ТЕМЫ (ПОЛЗУНОК) ---
 function initTheme() {
   const savedTheme = localStorage.getItem('caelo_theme') || 'dark';
   document.documentElement.setAttribute('data-theme', savedTheme);
-  
   const checkboxes = document.querySelectorAll('#themeToggleCheckbox');
   checkboxes.forEach(cb => {
-    // Если тема светлая, ползунок включен (вправо), если темная - выключен (влево)
     cb.checked = (savedTheme === 'light'); 
-    
     cb.addEventListener('change', () => {
       const next = cb.checked ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('caelo_theme', next);
-      
-      // Синхронизируем все переключатели на странице
       checkboxes.forEach(c => c.checked = cb.checked);
     });
   });
@@ -51,7 +45,6 @@ async function api(path, opts = {}) {
   if (token) headers.Authorization = 'Bearer ' + token;
   const res = await fetch(path, { ...opts, headers });
   let data = null; try { data = await res.json(); } catch {}
-  
   if (res.status === 403 && data && data.banReason) { showBanScreen(data.banReason, data.banUntil); throw new Error('Banned'); }
   if (!res.ok) {
     if (res.status === 401) { token = null; localStorage.removeItem('caelo_token'); }
@@ -64,7 +57,6 @@ function updateNav() {
   const loggedIn = !!me;
   if ($('navAuth')) $('navAuth').style.display = loggedIn ? 'none' : 'flex';
   if ($('navUser')) $('navUser').style.display = loggedIn ? 'flex' : 'none';
-  
   if (loggedIn) {
     if ($('navUsername')) {
       let html = '';
@@ -101,6 +93,7 @@ async function initApp() {
   }
 }
 
+// ==== ПРОФИЛЬ ====
 function initProfilePage() {
   $('linkToRegister')?.addEventListener('click', (e) => { e.preventDefault(); $('loginForm').style.display='none'; $('registerForm').style.display='block'; });
   $('linkToLogin')?.addEventListener('click', (e) => { e.preventDefault(); $('registerForm').style.display='none'; $('loginForm').style.display='block'; });
@@ -154,6 +147,24 @@ function initProfilePage() {
       if($('colorBox')) { $('colorBox').style.display = 'block'; $('colorPicker').value = me.color; }
     }
 
+    // ==== КЛЮЧИ ДОСТУПА ====
+    if ($('accessKeyValue')) {
+      api('/api/user/access-key').then(({ accessKey }) => {
+        if (accessKey) {
+          $('accessKeyValue').textContent = accessKey;
+          $('btnGenKey').textContent = 'Обновить ключ';
+        }
+      }).catch(()=>{});
+      $('btnGenKey')?.addEventListener('click', async () => {
+        try {
+          const { accessKey } = await api('/api/user/access-key', { method: 'POST' });
+          $('accessKeyValue').textContent = accessKey;
+          $('btnGenKey').textContent = 'Обновить ключ';
+          showToast('Ключ создан!', false);
+        } catch(e) { showToast(e.message); }
+      });
+    }
+
     $('btnDeleteAccount')?.addEventListener('click', async () => {
       if (me.role === 'owner') return showToast('Нельзя удалить аккаунт создателя');
       if (!confirm('ВЫ УВЕРЕНЫ? Все ваши посты и сообщения будут удалены навсегда. Это действие необратимо.')) return;
@@ -172,12 +183,20 @@ function initProfilePage() {
   });
 }
 
+// ==== ЛЕНТА ====
 function initFeedPage() {
   if (!me) {
     $('posts').innerHTML = '<p style="text-align:center; color:var(--muted); padding: 20px;">Пожалуйста, <a href="/profile" style="color:var(--link);">войдите</a>.</p>';
-    if ($('postText')) $('postText').style.display = 'none'; if ($('btnPost')) $('btnPost').style.display = 'none'; if ($('mediaInput')) $('mediaInput').style.display = 'none';
+    if ($('postText')) $('postText').style.display = 'none'; if ($('btnPost')) $('btnPost').style.display = 'none';
+    document.querySelector('.file-label')?.style.setProperty('display', 'none');
     return;
   }
+
+  // Отображение имени выбранного файла
+  $('mediaInput')?.addEventListener('change', (e) => {
+    const span = document.querySelector('.file-name');
+    if (span) span.textContent = e.target.files[0] ? '✓ ' + e.target.files[0].name.slice(0, 20) : 'Выбрать файл';
+  });
 
   const loadFeed = async () => {
     try {
@@ -214,6 +233,21 @@ function initFeedPage() {
               </div>
               ${p.text ? `<div class="post-body">${p.text}</div>` : ''}
               ${mediaHtml}
+              
+              <div class="post-actions">
+                <button class="post-action ${p.likedByMe ? 'liked' : ''}" onclick="toggleLike('${p.id}', this)">${p.likedByMe ? '❤️' : '🤍'} <span>${p.likeCount}</span></button>
+                <button class="post-action" onclick="toggleComments('${p.id}')">💬 <span>${p.commentCount}</span></button>
+                <button class="post-action ${p.repostedByMe ? 'reposted' : ''}" onclick="toggleRepost('${p.id}', this)">${p.repostedByMe ? '🔁' : '🔃'} <span>${p.repostCount}</span></button>
+                <button class="post-action" onclick="sharePost('${p.id}')">📤</button>
+              </div>
+              
+              <div class="comments-section" id="comments-${p.id}">
+                <div class="comments-list" id="comments-list-${p.id}"></div>
+                <div class="comment-form">
+                  <input id="comment-input-${p.id}" placeholder="Написать комментарий...">
+                  <button onclick="postComment('${p.id}')">Отправить</button>
+                </div>
+              </div>
             </div>
           </div>
         `;
@@ -232,14 +266,94 @@ function initFeedPage() {
     const formData = new FormData();
     if (text) formData.append('text', text);
     if (file) formData.append('media', file);
-
     try { 
       await api('/api/posts', {method:'POST', body: formData}); 
       $('postText').value=''; if($('mediaInput')) $('mediaInput').value=''; 
+      document.querySelector('.file-name').textContent = 'Выбрать файл';
       loadFeed(); 
     } catch(e){ showToast(e.message); }
   });
 }
+
+// ==== ЛАЙКИ, КОММЕНТЫ, РЕПОСТЫ, ШЕРИНГ ====
+window.toggleLike = async (id, btn) => {
+  try {
+    const data = await api('/api/posts/' + id + '/like', { method: 'POST' });
+    btn.classList.toggle('liked', data.liked);
+    btn.innerHTML = (data.liked ? '❤️' : '🤍') + ' <span>' + data.count + '</span>';
+  } catch(e) { showToast(e.message); }
+};
+
+window.toggleRepost = async (id, btn) => {
+  try {
+    const data = await api('/api/posts/' + id + '/repost', { method: 'POST' });
+    btn.classList.toggle('reposted', data.reposted);
+    btn.innerHTML = (data.reposted ? '🔁' : '🔃') + ' <span>' + data.count + '</span>';
+  } catch(e) { showToast(e.message); }
+};
+
+window.toggleComments = async (id) => {
+  const section = $('comments-' + id);
+  section.classList.toggle('open');
+  if (section.classList.contains('open')) await loadComments(id);
+};
+
+window.loadComments = async (id) => {
+  try {
+    const { comments } = await api('/api/posts/' + id + '/comments');
+    const list = $('comments-list-' + id);
+    list.innerHTML = '';
+    if (comments.length === 0) {
+      list.innerHTML = '<p style="color:var(--muted);font-size:13px;padding:8px 0;">Комментариев пока нет</p>';
+      return;
+    }
+    comments.forEach(c => {
+      const el = document.createElement('div');
+      el.className = 'comment';
+      const av = c.avatar 
+        ? `<img src="${c.avatar}" class="comment-avatar">` 
+        : `<div class="comment-avatar post-avatar placeholder" style="font-size:11px;">${c.author[0]}</div>`;
+      el.innerHTML = `
+        ${av}
+        <div class="comment-body">
+          <div>
+            <span class="comment-author" style="color:${c.authorColor};">${c.author}</span>
+            ${c.isVerified ? '<span class="verified-badge" style="font-size:11px;">✔</span>' : ''}
+            <span class="comment-time">${new Date(c.createdAt).toLocaleString()}</span>
+          </div>
+          <div class="comment-text">${c.text}</div>
+        </div>
+      `;
+      list.appendChild(el);
+    });
+  } catch(e) { showToast(e.message); }
+};
+
+window.postComment = async (id) => {
+  const input = $('comment-input-' + id);
+  const text = input.value.trim();
+  if (!text) return;
+  try {
+    await api('/api/posts/' + id + '/comments', { method: 'POST', body: JSON.stringify({ text }) });
+    input.value = '';
+    await loadComments(id);
+    const btn = document.querySelector(`[onclick="toggleComments('${id}')"]`);
+    if (btn) {
+      const span = btn.querySelector('span');
+      if (span) span.textContent = parseInt(span.textContent || 0) + 1;
+    }
+  } catch(e) { showToast(e.message); }
+};
+
+window.sharePost = async (id) => {
+  const url = window.location.origin + '/#post-' + id;
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Caelo', url }); } catch(e) {}
+  } else {
+    try { await navigator.clipboard.writeText(url); showToast('Ссылка скопирована!', false); } 
+    catch(e) { showToast('Не удалось скопировать'); }
+  }
+};
 
 window.deletePost = async (id) => {
   if (!confirm('Вы уверены, что хотите удалить этот пост?')) return;
@@ -250,12 +364,12 @@ window.deletePost = async (id) => {
   } catch(e) { showToast(e.message); }
 };
 
+// ==== МЕССЕНДЖЕР ====
 let currentChatUser = null;
 let chatInterval = null;
 
 async function initMessagesPage() {
   if (!me) return window.location.href = '/profile';
-  
   try {
     const { users } = await api('/api/users');
     const list = $('usersList');
@@ -269,7 +383,6 @@ async function initMessagesPage() {
       list.appendChild(div);
     });
   } catch(e) { showToast('Ошибка контактов'); }
-
   $('btnSendMsg')?.addEventListener('click', sendMessage);
   $('msgInput')?.addEventListener('keypress', (e) => { if(e.key === 'Enter') sendMessage(); });
 }
@@ -279,7 +392,6 @@ async function openChat(username) {
   $('chatHeader').textContent = username;
   $('chatInputBox').style.display = 'flex';
   $('messagesBox').innerHTML = '';
-  
   const loadMsgs = async () => {
     try {
       const { messages } = await api('/api/messages/' + username);
@@ -294,7 +406,6 @@ async function openChat(username) {
       box.scrollTop = box.scrollHeight;
     } catch(e) {}
   };
-
   await loadMsgs();
   if (chatInterval) clearInterval(chatInterval);
   chatInterval = setInterval(loadMsgs, 3000); 
@@ -316,6 +427,7 @@ async function sendMessage() {
   } catch(e) { showToast(e.message); }
 }
 
+// ==== АДМИНКА ====
 async function loadAdminUsers() {
   const box = $('adminUsers'); if (!box) return;
   try {
@@ -325,7 +437,6 @@ async function loadAdminUsers() {
       const row = document.createElement('div'); row.className = 'admin-row';
       let badges = (u.isVerified ? ' ✔' : '') + (u.isPremium ? ' 👑' : '');
       if (u.banned) badges += ' <span style="color:var(--danger); font-weight:bold;">[БАН]</span>';
-
       const canEdit = me.role === 'owner' || (['head_admin', 'admin'].includes(me.role) && u.role !== 'owner');
       const canToggle = ['owner', 'head_admin', 'admin'].includes(me.role);
 
@@ -340,18 +451,14 @@ async function loadAdminUsers() {
         </select>`;
       }
       row.innerHTML = `<div>${roleSelect}</div>`;
-      
       if (canToggle && u.username !== me.username) {
         const actions = document.createElement('div'); actions.className = 'admin-actions';
         actions.innerHTML = `
           <button class="btn-sm btn-premium" onclick="toggleAction('toggle-premium', '${u.username}')">${u.isPremium?'Снять Prem':'Выдать Prem'}</button>
           <button class="btn-sm btn-verified" onclick="toggleAction('toggle-verified', '${u.username}')">${u.isVerified?'Снять Галку':'Выдать Галку'}</button>
         `;
-        if (u.banned) {
-          actions.innerHTML += `<button class="btn-sm" style="background:var(--accent);" onclick="unbanUser('${u.username}')">Разбанить</button>`;
-        } else {
-          actions.innerHTML += `<button class="btn-sm" style="background:var(--danger);" onclick="openBanModal('${u.username}')">Забанить</button>`;
-        }
+        if (u.banned) actions.innerHTML += `<button class="btn-sm" style="background:rgba(35,134,54,0.8) !important;" onclick="unbanUser('${u.username}')">Разбанить</button>`;
+        else actions.innerHTML += `<button class="btn-sm" style="background:rgba(207,34,46,0.8) !important;" onclick="openBanModal('${u.username}')">Забанить</button>`;
         row.appendChild(actions);
       }
       box.appendChild(row);
