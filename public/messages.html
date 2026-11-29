@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Caelo - Сообщения</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav>
+  <a href="/" id="navBrand">Caelo</a>
+  <div class="nav-links" id="navAuth"><a href="/profile">Войти / Регистрация</a></div>
+  <div class="nav-links" id="navUser" style="display:none;">
+    <a href="/">Лента</a>
+    <a href="/messages" style="color:var(--link); font-weight:bold;">Сообщения</a>
+    <a href="/profile">Профиль</a>
+    <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
+    <span id="navUsername" style="margin-left: 10px;"></span>
+    <button id="btnLogout" style="background:transparent; color:var(--muted); border:1px solid var(--border); padding: 6px 12px;">Выйти</button>
+  </div>
+</nav>
+<main>
+  <section style="display: flex; height: 70vh; padding: 0; overflow: hidden;">
+    <!-- Список контактов -->
+    <div id="chatList" style="width: 250px; border-right: 1px solid var(--border); overflow-y: auto; padding: 10px;">
+      <h3 style="font-size: 16px; margin-bottom: 10px;">Контакты</h3>
+      <div id="usersList"></div>
+    </div>
+    <!-- Окно чата -->
+    <div id="chatWindow" style="flex: 1; display: flex; flex-direction: column; position: relative;">
+      <div id="chatHeader" style="padding: 15px; border-bottom: 1px solid var(--border); font-weight: bold;">Выберите собеседника</div>
+      <div id="messagesBox" style="flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px;"></div>
+      <div id="chatInputBox" style="display: none; padding: 10px; border-top: 1px solid var(--border); gap: 10px;">
+        <input id="msgInput" placeholder="Написать сообщение..." style="margin: 0; flex: 1;">
+        <button id="btnSendMsg">Отправить</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
