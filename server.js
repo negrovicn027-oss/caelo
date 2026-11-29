@@ -9,14 +9,27 @@ const multer = require('multer');
 const app = express();
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
 
-// --- Настройка хранилища ---
+// Настройка статики: раздаем файлы из public и автоматически добавляем .html
+// Благодаря этому /profile будет искать profile.html, /admin -> admin.html и т.д.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
+
+// Явные маршруты для надежности (чтобы точно не было 404)
+app.get('/', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+app.get('/profile', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'profile.html')));
+app.get('/admin', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
+app.get('/messages', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'messages.html')));
+
+// --- База данных и загрузки ---
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+
+// Создаем папки, если их нет
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
-// Раздаем загруженные файлы
+// Раздаем загруженные картинки и видео
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -33,7 +46,7 @@ let users = loadJSON(USERS_FILE, {});
 let posts = loadJSON(POSTS_FILE, []);
 let messages = loadJSON(MSGS_FILE, []);
 
-// --- Multer для загрузки файлов ---
+// --- Multer (загрузка медиа) ---
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOADS_DIR),
   filename: (req, file, cb) => {
@@ -43,13 +56,18 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } }); // до 50 МБ
 
-// --- Владелец ---
+// --- Настройка Владельца (Ender159) ---
 const OWNER_USER = process.env.OWNER_USER || 'owner';
 const OWNER_PASS = process.env.OWNER_PASS || crypto.randomBytes(8).toString('hex');
 users[OWNER_USER] = {
-  username: OWNER_USER, passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
-  role: 'owner', createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
-  banned: false, color: '#f85149', isPremium: true, isVerified: true,
+  username: OWNER_USER, 
+  passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
+  role: 'owner', 
+  createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
+  banned: false, 
+  color: '#f85149', 
+  isPremium: true, 
+  isVerified: true,
   avatar: users[OWNER_USER] ? users[OWNER_USER].avatar : null
 };
 saveJSON(USERS_FILE, users);
@@ -58,6 +76,7 @@ const ROLE_LEVELS = { owner: 5, head_admin: 4, admin: 3, moderator: 2, event_mod
 const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
 const makeToken = () => crypto.randomBytes(32).toString('hex');
 
+// --- Вспомогательные функции ---
 function findUserByToken(token) {
   if (!token) return null;
   const now = Date.now();
@@ -98,7 +117,7 @@ function publicUser(u) {
   };
 }
 
-// --- AUTH ---
+// --- AUTH API ---
 app.post('/api/register', async (req, res) => {
   const { username, password } = req.body || {};
   const name = username ? username.trim() : '';
@@ -129,7 +148,7 @@ app.post('/api/login', async (req, res) => {
 
 app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }));
 
-// --- POSTS (с медиа) ---
+// --- POSTS API ---
 app.get('/api/posts', auth, (req, res) => {
   const enrichedPosts = posts.map(p => {
     const author = users[p.author] || {};
@@ -161,7 +180,7 @@ app.post('/api/posts', auth, upload.single('media'), (req, res) => {
   res.json({ post: p });
 });
 
-// --- UPLOAD AVATAR ---
+// --- PROFILE & PREMIUM ---
 app.post('/api/user/avatar', auth, upload.single('avatar'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Файл не загружен' });
   req.user.avatar = '/uploads/' + req.file.filename;
@@ -169,9 +188,21 @@ app.post('/api/user/avatar', auth, upload.single('avatar'), (req, res) => {
   res.json({ ok: true, avatar: req.user.avatar });
 });
 
-// --- MESSENGER ---
+app.post('/api/premium/buy', auth, (req, res) => {
+  req.user.isPremium = true; 
+  saveJSON(USERS_FILE, users); 
+  res.json({ ok: true, user: publicUser(req.user) });
+});
+
+app.post('/api/user/color', auth, (req, res) => {
+  if (!req.user.isPremium) return res.status(403).json({ error: 'Только Premium' });
+  req.user.color = req.body.color; 
+  saveJSON(USERS_FILE, users); 
+  res.json({ ok: true });
+});
+
+// --- MESSENGER API ---
 app.get('/api/users', auth, (req, res) => {
-  // Список всех юзеров для чата
   const list = Object.values(users).filter(u => u.username !== req.user.username).map(publicUser);
   res.json({ users: list });
 });
@@ -190,8 +221,7 @@ app.post('/api/messages', auth, (req, res) => {
   if (!text || !text.trim()) return res.status(400).json({ error: 'Пустое сообщение' });
   const msg = { 
     id: crypto.randomBytes(8).toString('hex'), 
-    from: req.user.username, 
-    to, 
+    from: req.user.username, to, 
     text: text.trim().slice(0, 1000), 
     timestamp: Date.now() 
   };
@@ -200,29 +230,32 @@ app.post('/api/messages', auth, (req, res) => {
   res.json({ ok: true, msg });
 });
 
-// --- PREMIUM & ADMIN (без изменений) ---
-app.post('/api/premium/buy', auth, (req, res) => {
-  req.user.isPremium = true; saveJSON(USERS_FILE, users); res.json({ ok: true, user: publicUser(req.user) });
-});
-app.post('/api/user/color', auth, (req, res) => {
-  if (!req.user.isPremium) return res.status(403).json({ error: 'Только Premium' });
-  req.user.color = req.body.color; saveJSON(USERS_FILE, users); res.json({ ok: true });
-});
+// --- ADMIN API ---
 app.get('/api/admin/users', auth, requireRole('moderator'), (req, res) => {
   res.json({ users: Object.values(users).map(publicUser) });
 });
+
 app.post('/api/admin/set-role', auth, requireRole('admin'), (req, res) => {
   const target = users[req.body.username];
   if (!target || target.username === req.user.username) return res.status(400).json({ error: 'Ошибка' });
   if (ROLE_LEVELS[target.role] >= ROLE_LEVELS[req.user.role] || ROLE_LEVELS[req.body.role] >= ROLE_LEVELS[req.user.role]) return res.status(403).json({ error: 'Нет прав' });
-  target.role = req.body.role; saveJSON(USERS_FILE, users); res.json({ ok: true });
-});
-app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => {
-  const t = users[req.body.username]; if(t) { t.isPremium = !t.isPremium; saveJSON(USERS_FILE, users); } res.json({ ok: true });
-});
-app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => {
-  const t = users[req.body.username]; if(t) { t.isVerified = !t.isVerified; saveJSON(USERS_FILE, users); } res.json({ ok: true });
+  target.role = req.body.role; 
+  saveJSON(USERS_FILE, users); 
+  res.json({ ok: true });
 });
 
+app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => {
+  const t = users[req.body.username]; 
+  if(t) { t.isPremium = !t.isPremium; saveJSON(USERS_FILE, users); } 
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => {
+  const t = users[req.body.username]; 
+  if(t) { t.isVerified = !t.isVerified; saveJSON(USERS_FILE, users); } 
+  res.json({ ok: true });
+});
+
+// --- ЗАПУСК ---
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => console.log(`[caelo] listening on ${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`[caelo] Server listening on port ${PORT}`));
