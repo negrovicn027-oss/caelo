@@ -6,30 +6,25 @@
   <link rel="icon" href="data:,">
   <title>Caelo - Админка</title>
   <link rel="stylesheet" href="style.css">
-  <style>
-    .admin-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
-    .admin-row:last-child { border-bottom: none; }
-    .admin-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    select { padding: 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); }
-    .btn-sm { padding: 4px 8px; font-size: 12px; }
-    .btn-premium { background: #ffd700; color: #000; }
-    .btn-verified { background: #58a6ff; color: #fff; }
-  </style>
 </head>
 <body>
 <nav>
   <a href="/" id="navBrand">Caelo</a>
+  
   <div class="nav-links" id="navAuth">
-    <a href="/profile">Войти</a>
+    <a href="/profile">Войти / Регистрация</a>
   </div>
+
   <div class="nav-links" id="navUser" style="display:none;">
-    <a href="/">Лента</a>
-    <a href="/profile">Профиль</a>
-    <a href="/admin" id="navAdmin" style="display:none; color:var(--link); font-weight:bold;">Админка</a>
-    <span id="navUsername"></span>
-    <button id="btnLogout" style="background:transparent; color:var(--text); border:1px solid var(--border);">Выйти</button>
+    <a href="/" id="linkFeed">Лента</a>
+    <a href="/profile" id="linkProfile">Профиль</a>
+    <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
+    
+    <span id="navUsername" style="margin-left: 10px;"></span>
+    <button id="btnLogout" style="background:transparent; color:var(--muted); border:1px solid var(--border); padding: 6px 12px;">Выйти</button>
   </div>
 </nav>
+
 <main>
   <section>
     <h3>Управление пользователями</h3>
@@ -37,6 +32,7 @@
     <div id="adminUsers"></div>
   </section>
 </main>
+
 <script src="app.js"></script>
 </body>
 </html>
