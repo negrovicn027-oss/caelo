@@ -1,39 +1,43 @@
-/* ... твои старые стили остаются выше ... */
+:root { --bg: #0e1116; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; --accent: #238636; --accent-hover: #2ea043; --link: #58a6ff; --premium: #ffd700; --danger: #f85149; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px; }
 
-/* --- Стили для красивых уведомлений (Toast) --- */
-#toast-container {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  z-index: 9999;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+nav { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; }
+#navBrand { font-size: 22px; font-weight: 800; color: var(--text); text-decoration: none; letter-spacing: 0.5px; }
+.nav-links { display: flex; align-items: center; gap: 15px; }
+.nav-links a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 14px; padding: 6px 12px; border-radius: 20px; transition: background 0.2s; }
+.nav-links a:hover { background: rgba(255, 255, 255, 0.1); }
+.nav-links a.active { background: var(--border); color: #fff; }
+#navAdmin { color: var(--link) !important; border: 1px solid var(--link); }
+#navAdmin:hover { background: rgba(88, 166, 255, 0.1) !important; }
 
-.toast {
-  background: var(--panel);
-  color: var(--text);
-  padding: 12px 20px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-  border-left: 4px solid var(--muted);
-  opacity: 0;
-  transform: translateX(100%);
-  transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-}
+button { font-family: inherit; font-size: 14px; font-weight: 600; border: none; border-radius: 6px; padding: 8px 14px; cursor: pointer; background: var(--accent); color: #fff; }
+button:hover { background: var(--accent-hover); }
+input, textarea { width: 100%; padding: 9px 12px; margin: 6px 0; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; outline: none; }
+input:focus, textarea:focus { border-color: var(--link); }
+main { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+section { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 24px; }
+h3 { font-size: 18px; margin: 0 0 12px; font-weight: 700; }
 
-.toast.show {
-  opacity: 1;
-  transform: translateX(0);
-}
+.post { border-top: 1px solid var(--border); padding: 12px 0; }
+.post:first-child { border-top: none; }
+.post-head { font-size: 14px; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.post-author { font-weight: 700; }
+.post-body { white-space: pre-wrap; margin-bottom: 8px; word-wrap: break-word; }
+.verified-badge { color: var(--link); font-size: 14px; }
+.premium-crown { color: var(--premium); font-size: 14px; margin-left: 4px; }
 
-.toast.error {
-  border-left-color: var(--danger);
-}
+.admin-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
+.admin-row:last-child { border-bottom: none; }
+.admin-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+select { padding: 6px; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+.btn-sm { padding: 4px 8px; font-size: 12px; }
+.btn-premium { background: #ffd700; color: #000; }
+.btn-verified { background: #58a6ff; color: #fff; }
 
-.toast.success {
-  border-left-color: var(--accent-hover);
-}
+/* --- Уведомления (Toast) --- */
+#toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+.toast { background: var(--panel); color: var(--text); padding: 12px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.5); border-left: 4px solid var(--muted); opacity: 0; transform: translateX(100%); transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55); }
+.toast.show { opacity: 1; transform: translateX(0); }
+.toast.error { border-left-color: var(--danger); }
+.toast.success { border-left-color: var(--accent-hover); }
