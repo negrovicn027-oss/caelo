@@ -2,7 +2,6 @@ const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('caelo_token') || null;
 let me = null;
 
-// --- СИСТЕМА УВЕДОМЛЕНИЙ (Вместо alert) ---
 function showToast(message, isError = true) {
   let container = $('toast-container');
   if (!container) {
@@ -77,7 +76,19 @@ async function initApp() {
 
   if ($('loginForm')) initProfilePage();
   if ($('posts')) initFeedPage();
-  if ($('adminUsers')) loadAdminUsers();
+  
+  if ($('adminUsers')) {
+    if (!me) {
+      window.location.href = '/profile'; 
+    } else {
+      const roleLevels = { owner: 5, head_admin: 4, admin: 3, moderator: 2, event_moderator: 1, user: 0 };
+      if (roleLevels[me.role] >= 2) {
+        loadAdminUsers(); 
+      } else {
+        $('adminUsers').innerHTML = '<p style="color:red; text-align:center;">У вас нет прав для просмотра этой страницы.</p>';
+      }
+    }
+  }
 }
 
 // --- ПРОФИЛЬ ---
