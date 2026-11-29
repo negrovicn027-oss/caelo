@@ -41,9 +41,9 @@
       </p>
     </div>
   </section>
+  
   <section id="settingsSection" style="display:none;">
     <h3>Настройки профиля</h3>
-    
     <div style="display:flex; align-items:center; gap: 15px; margin-bottom: 15px;">
       <img id="userAvatar" src="" style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border);">
       <div>
@@ -51,7 +51,6 @@
         <input type="file" id="avatarInput" accept="image/*" style="display:none;">
       </div>
     </div>
-
     <p>Ваш статус: <span id="statusText"></span></p>
     
     <div id="premiumBox" style="margin-top:20px; border-top: 1px solid var(--border); padding-top: 20px;">
@@ -68,11 +67,10 @@
       </div>
     </div>
 
-    <!-- Опасная зона -->
-    <div style="margin-top:40px; border: 1px solid var(--danger); border-radius: 8px; padding: 15px;">
-      <h4 style="color: var(--danger); margin-top:0;">Опасная зона</h4>
+    <div class="danger-zone">
+      <h4>Опасная зона</h4>
       <p style="font-size: 13px; color: var(--muted);">Удаление аккаунта приведет к безвозвратному удалению вашего профиля, всех постов и сообщений.</p>
-      <button id="btnDeleteAccount" style="background: var(--danger); color: #fff;">Удалить аккаунт навсегда</button>
+      <button id="btnDeleteAccount">Удалить аккаунт навсегда</button>
     </div>
   </section>
 </main>
