@@ -2,19 +2,39 @@ const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('caelo_token') || null;
 let me = null;
 
+// --- СИСТЕМА УВЕДОМЛЕНИЙ (Вместо alert) ---
+function showToast(message, isError = true) {
+  let container = $('toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'toast-container';
+    document.body.appendChild(container);
+  }
+  const toast = document.createElement('div');
+  toast.className = 'toast ' + (isError ? 'error' : 'success');
+  toast.textContent = message;
+  container.appendChild(toast);
+  
+  setTimeout(() => toast.classList.add('show'), 10);
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+
 async function api(path, opts = {}) {
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
   if (token) headers.Authorization = 'Bearer ' + token;
   const res = await fetch(path, { ...opts, headers });
   let data = null; try { data = await res.json(); } catch {}
   
-  // Если токен протух или неверный — удаляем его
-  if (res.status === 401) {
-    localStorage.removeItem('caelo_token');
-    token = null;
+  if (!res.ok) {
+    if (res.status === 401) {
+      token = null;
+      localStorage.removeItem('caelo_token');
+    }
+    throw new Error((data && data.error) || `Ошибка ${res.status}`);
   }
-  
-  if (!res.ok) throw new Error((data && data.error) || `HTTP ${res.status}`);
   return data;
 }
 
@@ -38,30 +58,134 @@ function updateNav() {
 }
 
 async function loadMe() {
-  if (!token) return;
-  try { const data = await api('/api/me'); me = data.user; } 
-  catch { token = null; localStorage.removeItem('caelo_token'); }
+  if (!token) { updateNav(); return; }
+  try { 
+    const data = await api('/api/me'); 
+    me = data.user; 
+  } catch (e) { 
+    console.log("Ошибка авторизации:", e.message); 
+  }
   updateNav();
 }
 
-function initAuth() {
-  $('btnLogin')?.addEventListener('click', async () => {
-    try {
-      const data = await api('/api/login', { method:'POST', body: JSON.stringify({ username: $('loginUsername').value, password: $('loginPassword').value }) });
-      token = data.token; localStorage.setItem('caelo_token', token); window.location.reload();
-    } catch(e) { alert(e.message); }
-  });
+async function initApp() {
+  await loadMe(); 
+
   $('btnLogout')?.addEventListener('click', () => {
     token = null; localStorage.removeItem('caelo_token'); window.location.href = '/';
   });
+
+  if ($('loginForm')) initProfilePage();
+  if ($('posts')) initFeedPage();
+  if ($('adminUsers')) loadAdminUsers();
 }
 
+// --- ПРОФИЛЬ ---
+function initProfilePage() {
+  $('linkToRegister')?.addEventListener('click', (e) => {
+    e.preventDefault(); $('loginForm').style.display = 'none'; $('registerForm').style.display = 'block';
+  });
+  $('linkToLogin')?.addEventListener('click', (e) => {
+    e.preventDefault(); $('registerForm').style.display = 'none'; $('loginForm').style.display = 'block';
+  });
+
+  $('btnRegister')?.addEventListener('click', async () => {
+    const username = $('regUsername').value.trim();
+    const password = $('regPassword').value;
+    if (!username || !password) return showToast('Заполните все поля');
+    try {
+      const data = await api('/api/register', { method: 'POST', body: JSON.stringify({ username, password }) });
+      token = data.token; localStorage.setItem('caelo_token', token);
+      window.location.href = '/'; 
+    } catch(e) { showToast(e.message); }
+  });
+
+  $('btnLogin')?.addEventListener('click', async () => {
+    const username = $('loginUsername').value.trim();
+    const password = $('loginPassword').value;
+    if (!username || !password) return showToast('Заполните все поля');
+    try {
+      const data = await api('/api/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+      token = data.token; localStorage.setItem('caelo_token', token); 
+      window.location.reload(); 
+    } catch(e) { showToast(e.message); }
+  });
+
+  if (me) {
+    $('authSection').style.display = 'none';
+    $('settingsSection').style.display = 'block';
+    
+    let status = me.role;
+    if (me.isPremium) status += ' + Premium 👑';
+    if (me.isVerified) status += ' + Галочка ✔';
+    if ($('statusText')) $('statusText').textContent = status;
+
+    if (me.isPremium) {
+      if($('premiumBox')) $('premiumBox').style.display = 'none';
+      if($('colorBox')) { $('colorBox').style.display = 'block'; $('colorPicker').value = me.color; }
+    }
+  }
+
+  $('btnBuyPremium')?.addEventListener('click', async () => {
+    try {
+      await api('/api/premium/buy', { method: 'POST' });
+      showToast('Premium успешно активирован!', false); 
+      setTimeout(() => window.location.reload(), 1000);
+    } catch(e) { showToast(e.message); }
+  });
+
+  $('btnSaveColor')?.addEventListener('click', async () => {
+    try {
+      await api('/api/user/color', { method: 'POST', body: JSON.stringify({ color: $('colorPicker').value }) });
+      showToast('Цвет сохранен!', false); 
+      setTimeout(() => window.location.reload(), 1000);
+    } catch(e) { showToast(e.message); }
+  });
+}
+
+// --- ЛЕНТА ---
+function initFeedPage() {
+  if (!me) {
+    $('posts').innerHTML = '<p style="text-align:center; color:var(--muted); padding: 20px;">Пожалуйста, <a href="/profile" style="color:var(--link);">войдите</a>, чтобы видеть ленту.</p>';
+    if ($('postText')) $('postText').style.display = 'none';
+    if ($('btnPost')) $('btnPost').style.display = 'none';
+    return;
+  }
+
+  api('/api/posts').then(({ posts }) => {
+    const box = $('posts'); box.innerHTML = '';
+    posts.forEach(p => {
+      const el = document.createElement('div'); el.className = 'post';
+      let badges = '';
+      if (p.isVerified) badges += ' <span class="verified-badge">✔</span>';
+      if (p.isPremium) badges += ' <span class="premium-crown">👑</span>';
+      el.innerHTML = `
+        <div class="post-head">
+          <span class="post-author" style="color:${p.authorColor};">${p.author}</span>${badges}
+          <span style="color: var(--muted); font-size: 13px;">— ${new Date(p.createdAt).toLocaleString()}</span>
+        </div>
+        <div class="post-body">${p.text}</div>
+      `;
+      box.appendChild(el);
+    });
+    if (!posts.length) box.innerHTML = '<p style="color:var(--muted); text-align:center;">Постов пока нет.</p>';
+  }).catch(e => { $('posts').textContent = 'Ошибка загрузки ленты'; });
+
+  $('btnPost')?.addEventListener('click', async () => {
+    const text = $('postText').value.trim(); if(!text) return;
+    try { 
+      await api('/api/posts', {method:'POST', body: JSON.stringify({text})}); 
+      $('postText').value=''; window.location.reload(); 
+    } catch(e){ showToast(e.message); }
+  });
+}
+
+// --- АДМИНКА ---
 async function loadAdminUsers() {
   const box = $('adminUsers'); if (!box) return;
   try {
     const { users } = await api('/api/admin/users');
     box.innerHTML = '';
-    
     users.forEach(u => {
       const row = document.createElement('div'); row.className = 'admin-row';
       let badges = '';
@@ -103,45 +227,17 @@ async function loadAdminUsers() {
 }
 
 window.changeRole = async (username, role) => {
-  try {
-    await api('/api/admin/set-role', { method: 'POST', body: JSON.stringify({ username, role }) });
-    alert('Роль обновлена!');
-  } catch(e) { alert(e.message); loadAdminUsers(); }
+  try { 
+    await api('/api/admin/set-role', { method: 'POST', body: JSON.stringify({ username, role }) }); 
+    showToast('Роль обновлена!', false); 
+  } catch(e) { showToast(e.message); loadAdminUsers(); }
 };
 
 window.toggleAction = async (action, username) => {
-  try {
-    await api('/api/admin/' + action, { method: 'POST', body: JSON.stringify({ username }) });
-    loadAdminUsers();
-  } catch(e) { alert(e.message); }
+  try { 
+    await api('/api/admin/' + action, { method: 'POST', body: JSON.stringify({ username }) }); 
+    loadAdminUsers(); 
+  } catch(e) { showToast(e.message); }
 };
 
-document.addEventListener('DOMContentLoaded', async () => {
-  await loadMe();
-  initAuth();
-
-  if ($('posts') && me) {
-    try {
-      const { posts } = await api('/api/posts');
-      const box = $('posts'); box.innerHTML = '';
-      posts.forEach(p => {
-        const el = document.createElement('div'); el.className = 'post';
-        let badges = '';
-        if (p.isVerified) badges += ' <span class="verified-badge">✔</span>';
-        if (p.isPremium) badges += ' <span class="premium-crown">👑</span>';
-        el.innerHTML = `
-          <div class="post-head">
-            <span class="post-author" style="color:${p.authorColor};">${p.author}</span>${badges}
-            <span style="color: var(--muted); font-size: 13px;">— ${new Date(p.createdAt).toLocaleString()}</span>
-          </div>
-          <div class="post-body">${p.text}</div>
-        `;
-        box.appendChild(el);
-      });
-    } catch(e) {}
-  }
-
-  if ($('adminUsers')) {
-    loadAdminUsers();
-  }
-});
+document.addEventListener('DOMContentLoaded', initApp);
