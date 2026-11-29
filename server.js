@@ -8,9 +8,24 @@ const cors = require('cors');
 const app = express();
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
 
-// --- путь к данным (Railway Volume) ---
+// Жестко указываем папку public
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+// Раздача статики
+app.use(express.static(PUBLIC_DIR));
+
+// Принудительный маршрут для главной страницы
+app.get('/', (req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, 'index.html'), (err) => {
+    if (err) {
+      console.error("ОШИБКА: Файл index.html не найден в папке public!");
+      res.status(404).send("Файл index.html не найден. Проверь папку public на GitHub.");
+    }
+  });
+});
+
+// --- Дальше твой код базы данных ---
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const POSTS_FILE = path.join(DATA_DIR, 'posts.json');
@@ -25,7 +40,6 @@ function saveJSON(file, data) { fs.writeFileSync(file, JSON.stringify(data, null
 let users = loadJSON(USERS_FILE, {});
 let posts = loadJSON(POSTS_FILE, []);
 
-// --- owner из переменных окружения ---
 const OWNER_USER = process.env.OWNER_USER || 'owner';
 const OWNER_PASS = process.env.OWNER_PASS || crypto.randomBytes(8).toString('hex');
 if (!users[OWNER_USER]) {
@@ -83,17 +97,12 @@ function requireRole(minRole) {
 }
 
 function publicUser(u) {
-  return {
-    username: u.username, role: u.role, createdAt: u.createdAt,
-    banned: !!u.banned, banUntil: u.banUntil || null
-  };
+  return { username: u.username, role: u.role, createdAt: u.createdAt, banned: !!u.banned, banUntil: u.banUntil || null };
 }
 
-// --- AUTH ---
 app.post('/api/register', async (req, res) => {
   const { username, password } = req.body || {};
-  if (typeof username !== 'string' || typeof password !== 'string')
-    return res.status(400).json({ error: 'Некорректные данные' });
+  if (typeof username !== 'string' || typeof password !== 'string') return res.status(400).json({ error: 'Некорректные данные' });
   const name = username.trim();
   if (name.length < 3 || name.length > 20) return res.status(400).json({ error: 'Имя 3–20 символов' });
   if (!/^[a-zA-Z0-9_.-]+$/.test(name)) return res.status(400).json({ error: 'Только буквы, цифры, _ . -' });
@@ -101,25 +110,17 @@ app.post('/api/register', async (req, res) => {
   if (users[name]) return res.status(400).json({ error: 'Пользователь уже существует' });
 
   const token = makeToken();
-  users[name] = {
-    username: name,
-    passwordHash: await bcrypt.hash(password, 10),
-    role: 'user', createdAt: Date.now(), banned: false,
-    token, tokenExpiry: Date.now() + TOKEN_TTL
-  };
+  users[name] = { username: name, passwordHash: await bcrypt.hash(password, 10), role: 'user', createdAt: Date.now(), banned: false, token, tokenExpiry: Date.now() + TOKEN_TTL };
   saveJSON(USERS_FILE, users);
   res.json({ token, user: publicUser(users[name]) });
 });
 
 app.post('/api/login', async (req, res) => {
   const { username, password } = req.body || {};
-  if (typeof username !== 'string' || typeof password !== 'string')
-    return res.status(400).json({ error: 'Некорректные данные' });
+  if (typeof username !== 'string' || typeof password !== 'string') return res.status(400).json({ error: 'Некорректные данные' });
   const u = users[username.trim()];
-  if (!u || !(await bcrypt.compare(password, u.passwordHash)))
-    return res.status(400).json({ error: 'Неверный логин или пароль' });
-  if (u.banned && u.banUntil && u.banUntil > Date.now())
-    return res.status(403).json({ error: 'Вы забанены', banUntil: u.banUntil, reason: u.banReason || null });
+  if (!u || !(await bcrypt.compare(password, u.passwordHash))) return res.status(400).json({ error: 'Неверный логин или пароль' });
+  if (u.banned && u.banUntil && u.banUntil > Date.now()) return res.status(403).json({ error: 'Вы забанены', banUntil: u.banUntil, reason: u.banReason || null });
   u.token = makeToken();
   u.tokenExpiry = Date.now() + TOKEN_TTL;
   saveJSON(USERS_FILE, users);
@@ -134,18 +135,12 @@ app.post('/api/logout', auth, (req, res) => {
 
 app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }));
 
-// --- POSTS ---
 app.get('/api/posts', auth, (req, res) => res.json({ posts }));
 
 app.post('/api/posts', auth, (req, res) => {
   const { text } = req.body || {};
   if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'Пустой пост' });
-  const p = {
-    id: crypto.randomBytes(8).toString('hex'),
-    author: req.user.username,
-    text: text.trim().slice(0, 2000),
-    createdAt: Date.now()
-  };
+  const p = { id: crypto.randomBytes(8).toString('hex'), author: req.user.username, text: text.trim().slice(0, 2000), createdAt: Date.now() };
   posts.unshift(p);
   saveJSON(POSTS_FILE, posts);
   res.json({ post: p });
@@ -163,16 +158,11 @@ app.delete('/api/posts/:id', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-// --- STATS ---
 app.get('/api/stats', auth, (req, res) => {
   const all = Object.values(users);
-  res.json({
-    users: all.length, posts: posts.length,
-    banned: all.filter(u => u.banned && u.banUntil && u.banUntil > Date.now()).length
-  });
+  res.json({ users: all.length, posts: posts.length, banned: all.filter(u => u.banned && u.banUntil && u.banUntil > Date.now()).length });
 });
 
-// --- ADMIN ---
 app.get('/api/admin/users', auth, requireRole('moderator'), (req, res) => {
   res.json({ users: Object.values(users).map(publicUser) });
 });
@@ -182,11 +172,9 @@ app.post('/api/admin/ban-user', auth, requireRole('moderator'), (req, res) => {
   const target = users[username];
   if (!target) return res.status(404).json({ error: 'Пользователь не найден' });
   if (target.username === req.user.username) return res.status(400).json({ error: 'Нельзя забанить себя' });
-
   const initLvl = ROLE_LEVELS[req.user.role] || 0;
   const targetLvl = ROLE_LEVELS[target.role] || 0;
   if (targetLvl >= initLvl) return res.status(403).json({ error: 'Нельзя банить равного или выше' });
-
   const hrs = Math.max(1, Math.min(24 * 365, Number(durationHours) || 24));
   target.banned = true;
   target.banUntil = Date.now() + hrs * 3600 * 1000;
