@@ -3,22 +3,28 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Caelo - Лента</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <nav>
   <a href="/" id="navBrand">Caelo</a>
+  
   <div class="nav-links" id="navAuth">
-    <a href="/profile">Войти</a>
+    <a href="/profile">Войти / Регистрация</a>
   </div>
+
   <div class="nav-links" id="navUser" style="display:none;">
-    <a href="/">Лента</a>
-    <a href="/profile">Профиль</a>
-    <span id="navUsername"></span>
-    <button id="btnLogout">Выйти</button>
+    <a href="/" id="linkFeed">Лента</a>
+    <a href="/profile" id="linkProfile">Профиль</a>
+    <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
+    
+    <span id="navUsername" style="margin-left: 10px;"></span>
+    <button id="btnLogout" style="background:transparent; color:var(--muted); border:1px solid var(--border); padding: 6px 12px;">Выйти</button>
   </div>
 </nav>
+
 <main>
   <section id="feedSection">
     <h3>Лента</h3>
@@ -27,13 +33,18 @@
     <div id="posts"></div>
   </section>
 </main>
+
 <script src="app.js"></script>
 <script>
-  // Дополнительная логика для отправки поста
+  // Логика отправки поста для главной страницы
   $('btnPost')?.addEventListener('click', async () => {
-    const text = $('postText').value.trim(); if(!text) return;
-    try { await api('/api/posts', {method:'POST', body: JSON.stringify({text})}); $('postText').value=''; window.location.reload(); } 
-    catch(e){alert(e.message);}
+    const text = $('postText').value.trim(); 
+    if(!text) return;
+    try { 
+      await api('/api/posts', {method:'POST', body: JSON.stringify({text})}); 
+      $('postText').value=''; 
+      window.location.reload(); 
+    } catch(e){ alert(e.message); }
   });
 </script>
 </body>
