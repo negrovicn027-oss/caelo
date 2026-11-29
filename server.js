@@ -10,10 +10,11 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-const DATA_DIR = path.join(__dirname, 'data');
+// --- путь к данным (Railway Volume) ---
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const POSTS_FILE = path.join(DATA_DIR, 'posts.json');
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR);
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
 function loadJSON(file, fallback) {
   try { return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback; }
@@ -24,7 +25,7 @@ function saveJSON(file, data) { fs.writeFileSync(file, JSON.stringify(data, null
 let users = loadJSON(USERS_FILE, {});
 let posts = loadJSON(POSTS_FILE, []);
 
-// --- гарантируем существование owner ---
+// --- owner из переменных окружения ---
 const OWNER_USER = process.env.OWNER_USER || 'owner';
 const OWNER_PASS = process.env.OWNER_PASS || crypto.randomBytes(8).toString('hex');
 if (!users[OWNER_USER]) {
@@ -36,12 +37,11 @@ if (!users[OWNER_USER]) {
     banned: false
   };
   saveJSON(USERS_FILE, users);
-  console.log(`[nbss] Owner создан: ${OWNER_USER} / ${OWNER_PASS}`);
+  console.log(`[nbss] Owner создан: ${OWNER_USER}`);
 }
 
 const ROLE_LEVELS = { owner: 5, head_admin: 4, admin: 3, moderator: 2, event_moderator: 1, user: 0 };
 const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
-
 const makeToken = () => crypto.randomBytes(32).toString('hex');
 
 function findUserByToken(token) {
@@ -62,18 +62,11 @@ function auth(req, res, next) {
   const token = raw.replace(/^Bearer\s+/i, '') || req.query.token;
   const user = findUserByToken(token);
   if (!user) return res.status(401).json({ error: 'Не авторизован' });
-
   if (user.banned && user.banUntil && user.banUntil > Date.now()) {
-    return res.status(403).json({
-      error: 'Вы забанены',
-      banUntil: user.banUntil,
-      reason: user.banReason || null
-    });
+    return res.status(403).json({ error: 'Вы забанены', banUntil: user.banUntil, reason: user.banReason || null });
   }
   if (user.banned && (!user.banUntil || user.banUntil <= Date.now())) {
-    user.banned = false;
-    user.banUntil = null;
-    delete user.banReason;
+    user.banned = false; user.banUntil = null; delete user.banReason;
     saveJSON(USERS_FILE, users);
   }
   req.user = user;
@@ -91,23 +84,19 @@ function requireRole(minRole) {
 
 function publicUser(u) {
   return {
-    username: u.username,
-    role: u.role,
-    createdAt: u.createdAt,
-    banned: !!u.banned,
-    banUntil: u.banUntil || null
+    username: u.username, role: u.role, createdAt: u.createdAt,
+    banned: !!u.banned, banUntil: u.banUntil || null
   };
 }
 
-// ---------- AUTH ----------
+// --- AUTH ---
 app.post('/api/register', async (req, res) => {
   const { username, password } = req.body || {};
-  if (typeof username !== 'string' || typeof password !== 'string') {
+  if (typeof username !== 'string' || typeof password !== 'string')
     return res.status(400).json({ error: 'Некорректные данные' });
-  }
   const name = username.trim();
   if (name.length < 3 || name.length > 20) return res.status(400).json({ error: 'Имя 3–20 символов' });
-  if (!/^[a-zA-Z0-9_.-]+$/.test(name)) return res.status(400).json({ error: 'Допустимы буквы, цифры, _ . -' });
+  if (!/^[a-zA-Z0-9_.-]+$/.test(name)) return res.status(400).json({ error: 'Только буквы, цифры, _ . -' });
   if (password.length < 6) return res.status(400).json({ error: 'Пароль минимум 6 символов' });
   if (users[name]) return res.status(400).json({ error: 'Пользователь уже существует' });
 
@@ -115,11 +104,8 @@ app.post('/api/register', async (req, res) => {
   users[name] = {
     username: name,
     passwordHash: await bcrypt.hash(password, 10),
-    role: 'user',
-    createdAt: Date.now(),
-    banned: false,
-    token,
-    tokenExpiry: Date.now() + TOKEN_TTL
+    role: 'user', createdAt: Date.now(), banned: false,
+    token, tokenExpiry: Date.now() + TOKEN_TTL
   };
   saveJSON(USERS_FILE, users);
   res.json({ token, user: publicUser(users[name]) });
@@ -127,16 +113,13 @@ app.post('/api/register', async (req, res) => {
 
 app.post('/api/login', async (req, res) => {
   const { username, password } = req.body || {};
-  if (typeof username !== 'string' || typeof password !== 'string') {
+  if (typeof username !== 'string' || typeof password !== 'string')
     return res.status(400).json({ error: 'Некорректные данные' });
-  }
   const u = users[username.trim()];
-  if (!u || !(await bcrypt.compare(password, u.passwordHash))) {
+  if (!u || !(await bcrypt.compare(password, u.passwordHash)))
     return res.status(400).json({ error: 'Неверный логин или пароль' });
-  }
-  if (u.banned && u.banUntil && u.banUntil > Date.now()) {
+  if (u.banned && u.banUntil && u.banUntil > Date.now())
     return res.status(403).json({ error: 'Вы забанены', banUntil: u.banUntil, reason: u.banReason || null });
-  }
   u.token = makeToken();
   u.tokenExpiry = Date.now() + TOKEN_TTL;
   saveJSON(USERS_FILE, users);
@@ -144,15 +127,14 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.post('/api/logout', auth, (req, res) => {
-  req.user.token = null;
-  req.user.tokenExpiry = null;
+  req.user.token = null; req.user.tokenExpiry = null;
   saveJSON(USERS_FILE, users);
   res.json({ ok: true });
 });
 
 app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }));
 
-// ---------- POSTS ----------
+// --- POSTS ---
 app.get('/api/posts', auth, (req, res) => res.json({ posts }));
 
 app.post('/api/posts', auth, (req, res) => {
@@ -181,17 +163,16 @@ app.delete('/api/posts/:id', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- STATS ----------
+// --- STATS ---
 app.get('/api/stats', auth, (req, res) => {
   const all = Object.values(users);
   res.json({
-    users: all.length,
-    posts: posts.length,
+    users: all.length, posts: posts.length,
     banned: all.filter(u => u.banned && u.banUntil && u.banUntil > Date.now()).length
   });
 });
 
-// ---------- ADMIN ----------
+// --- ADMIN ---
 app.get('/api/admin/users', auth, requireRole('moderator'), (req, res) => {
   res.json({ users: Object.values(users).map(publicUser) });
 });
@@ -204,14 +185,13 @@ app.post('/api/admin/ban-user', auth, requireRole('moderator'), (req, res) => {
 
   const initLvl = ROLE_LEVELS[req.user.role] || 0;
   const targetLvl = ROLE_LEVELS[target.role] || 0;
-  if (targetLvl >= initLvl) return res.status(403).json({ error: 'Нельзя банить равного или выше по рангу' });
+  if (targetLvl >= initLvl) return res.status(403).json({ error: 'Нельзя банить равного или выше' });
 
   const hrs = Math.max(1, Math.min(24 * 365, Number(durationHours) || 24));
   target.banned = true;
   target.banUntil = Date.now() + hrs * 3600 * 1000;
   target.banReason = String(reason).slice(0, 200);
-  target.token = null;
-  target.tokenExpiry = null;
+  target.token = null; target.tokenExpiry = null;
   saveJSON(USERS_FILE, users);
   res.json({ ok: true, user: publicUser(target) });
 });
@@ -223,30 +203,10 @@ app.post('/api/admin/unban-user', auth, requireRole('moderator'), (req, res) => 
   const initLvl = ROLE_LEVELS[req.user.role] || 0;
   const targetLvl = ROLE_LEVELS[target.role] || 0;
   if (targetLvl >= initLvl) return res.status(403).json({ error: 'Нельзя разбанить равного или выше' });
-  target.banned = false;
-  target.banUntil = null;
-  delete target.banReason;
+  target.banned = false; target.banUntil = null; delete target.banReason;
   saveJSON(USERS_FILE, users);
   res.json({ ok: true });
 });
 
-app.post('/api/admin/set-role', auth, requireRole('admin'), (req, res) => {
-  const { username, role } = req.body || {};
-  if (!(role in ROLE_LEVELS)) return res.status(400).json({ error: 'Неизвестная роль' });
-  const target = users[username];
-  if (!target) return res.status(404).json({ error: 'Пользователь не найден' });
-  if (target.username === req.user.username) return res.status(400).json({ error: 'Нельзя менять свою роль' });
-
-  const initLvl = ROLE_LEVELS[req.user.role] || 0;
-  const targetLvl = ROLE_LEVELS[target.role] || 0;
-  const newLvl = ROLE_LEVELS[role];
-  if (targetLvl >= initLvl) return res.status(403).json({ error: 'Недостаточно прав' });
-  if (newLvl >= initLvl) return res.status(403).json({ error: 'Нельзя выдать роль не ниже своей' });
-
-  target.role = role;
-  saveJSON(USERS_FILE, users);
-  res.json({ ok: true, user: publicUser(target) });
-});
-
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`[nbss] http://localhost:${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`[nbss] listening on ${PORT}`));
