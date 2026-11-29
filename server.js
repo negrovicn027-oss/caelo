@@ -10,9 +10,10 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Маршруты для многостраничности
+// Маршруты страниц
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/profile', (req, res) => res.sendFile(path.join(__dirname, 'public', 'profile.html')));
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 
 // --- База данных ---
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -29,18 +30,12 @@ function saveJSON(file, data) { fs.writeFileSync(file, JSON.stringify(data, null
 let users = loadJSON(USERS_FILE, {});
 let posts = loadJSON(POSTS_FILE, []);
 
-// Обновляем владельца
 const OWNER_USER = process.env.OWNER_USER || 'owner';
 const OWNER_PASS = process.env.OWNER_PASS || crypto.randomBytes(8).toString('hex');
 users[OWNER_USER] = {
-  username: OWNER_USER,
-  passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
-  role: 'owner',
-  createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
-  banned: false,
-  color: '#f85149', // Красный цвет для владельца
-  isPremium: true,
-  isVerified: true
+  username: OWNER_USER, passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
+  role: 'owner', createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
+  banned: false, color: '#f85149', isPremium: true, isVerified: true
 };
 saveJSON(USERS_FILE, users);
 
@@ -70,6 +65,15 @@ function auth(req, res, next) {
   next();
 }
 
+function requireRole(minRole) {
+  return (req, res, next) => {
+    if ((ROLE_LEVELS[req.user.role] || 0) < (ROLE_LEVELS[minRole] || 99)) {
+      return res.status(403).json({ error: 'Недостаточно прав' });
+    }
+    next();
+  };
+}
+
 function publicUser(u) {
   return { 
     username: u.username, role: u.role, createdAt: u.createdAt, 
@@ -83,15 +87,12 @@ app.post('/api/register', async (req, res) => {
   const { username, password } = req.body || {};
   const name = username ? username.trim() : '';
   if (name.length < 3 || name.length > 20) return res.status(400).json({ error: 'Имя 3–20 символов' });
-  if (!/^[a-zA-Z0-9_.-]+$/.test(name)) return res.status(400).json({ error: 'Только буквы, цифры, _ . -' });
-  if (password.length < 6) return res.status(400).json({ error: 'Пароль минимум 6 символов' });
   if (users[name]) return res.status(400).json({ error: 'Пользователь уже существует' });
 
   const token = makeToken();
   users[name] = { 
-    username: name, passwordHash: await bcrypt.hash(password, 10), 
-    role: 'user', createdAt: Date.now(), banned: false, 
-    color: '#e6edf3', isPremium: false, isVerified: false,
+    username: name, passwordHash: await bcrypt.hash(password, 10), role: 'user', 
+    createdAt: Date.now(), banned: false, color: '#e6edf3', isPremium: false, isVerified: false,
     token, tokenExpiry: Date.now() + TOKEN_TTL 
   };
   saveJSON(USERS_FILE, users);
@@ -112,7 +113,6 @@ app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }))
 
 // --- POSTS ---
 app.get('/api/posts', auth, (req, res) => {
-  // Добавляем к постам данные об авторе (цвет, галочка)
   const enrichedPosts = posts.map(p => {
     const author = users[p.author] || {};
     return { ...p, authorColor: author.color || '#e6edf3', isVerified: !!author.isVerified, isPremium: !!author.isPremium };
@@ -143,6 +143,45 @@ app.post('/api/user/color', auth, (req, res) => {
   req.user.color = color;
   saveJSON(USERS_FILE, users);
   res.json({ ok: true, user: publicUser(req.user) });
+});
+
+// --- ADMIN PANEL API ---
+app.get('/api/admin/users', auth, requireRole('moderator'), (req, res) => {
+  res.json({ users: Object.values(users).map(publicUser) });
+});
+
+app.post('/api/admin/set-role', auth, requireRole('admin'), (req, res) => {
+  const { username, role } = req.body;
+  const target = users[username];
+  if (!target) return res.status(404).json({ error: 'Пользователь не найден' });
+  if (target.username === req.user.username) return res.status(400).json({ error: 'Нельзя менять свою роль' });
+
+  const initLvl = ROLE_LEVELS[req.user.role] || 0;
+  const targetLvl = ROLE_LEVELS[target.role] || 0;
+  const newLvl = ROLE_LEVELS[role];
+
+  if (targetLvl >= initLvl) return res.status(403).json({ error: 'Нельзя менять роль равного или выше' });
+  if (newLvl >= initLvl) return res.status(403).json({ error: 'Нельзя выдать роль не ниже своей' });
+
+  target.role = role;
+  saveJSON(USERS_FILE, users);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => {
+  const target = users[req.body.username];
+  if (!target) return res.status(404).json({ error: 'Не найден' });
+  target.isPremium = !target.isPremium;
+  saveJSON(USERS_FILE, users);
+  res.json({ ok: true, isPremium: target.isPremium });
+});
+
+app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => {
+  const target = users[req.body.username];
+  if (!target) return res.status(404).json({ error: 'Не найден' });
+  target.isVerified = !target.isVerified;
+  saveJSON(USERS_FILE, users);
+  res.json({ ok: true, isVerified: target.isVerified });
 });
 
 const PORT = process.env.PORT || 3000;
