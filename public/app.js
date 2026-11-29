@@ -2,9 +2,11 @@ const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('caelo_token') || null;
 let me = null;
 
+// --- СМЕНА ТЕМЫ (ПОЛЗУНОК) ---
 function initTheme() {
   const savedTheme = localStorage.getItem('caelo_theme') || 'dark';
   document.documentElement.setAttribute('data-theme', savedTheme);
+  
   const checkboxes = document.querySelectorAll('#themeToggleCheckbox');
   checkboxes.forEach(cb => {
     cb.checked = (savedTheme === 'light'); 
@@ -45,6 +47,7 @@ async function api(path, opts = {}) {
   if (token) headers.Authorization = 'Bearer ' + token;
   const res = await fetch(path, { ...opts, headers });
   let data = null; try { data = await res.json(); } catch {}
+  
   if (res.status === 403 && data && data.banReason) { showBanScreen(data.banReason, data.banUntil); throw new Error('Banned'); }
   if (!res.ok) {
     if (res.status === 401) { token = null; localStorage.removeItem('caelo_token'); }
@@ -57,6 +60,7 @@ function updateNav() {
   const loggedIn = !!me;
   if ($('navAuth')) $('navAuth').style.display = loggedIn ? 'none' : 'flex';
   if ($('navUser')) $('navUser').style.display = loggedIn ? 'flex' : 'none';
+  
   if (loggedIn) {
     if ($('navUsername')) {
       let html = '';
@@ -73,7 +77,14 @@ function updateNav() {
 
 async function loadMe() {
   if (!token) { updateNav(); return; }
-  try { const data = await api('/api/me'); me = data.user; } catch (e) { console.log(e); }
+  try { 
+    const data = await api('/api/me'); 
+    me = data.user; 
+  } catch (e) { 
+    // Тихо перехватываем ошибку 401 (токен протух)
+    token = null; 
+    localStorage.removeItem('caelo_token'); 
+  }
   updateNav();
 }
 
@@ -93,7 +104,7 @@ async function initApp() {
   }
 }
 
-// ==== ПРОФИЛЬ ====
+// --- ПРОФИЛЬ ---
 function initProfilePage() {
   $('linkToRegister')?.addEventListener('click', (e) => { e.preventDefault(); $('loginForm').style.display='none'; $('registerForm').style.display='block'; });
   $('linkToLogin')?.addEventListener('click', (e) => { e.preventDefault(); $('registerForm').style.display='none'; $('loginForm').style.display='block'; });
@@ -147,7 +158,6 @@ function initProfilePage() {
       if($('colorBox')) { $('colorBox').style.display = 'block'; $('colorPicker').value = me.color; }
     }
 
-    // ==== КЛЮЧИ ДОСТУПА ====
     if ($('accessKeyValue')) {
       api('/api/user/access-key').then(({ accessKey }) => {
         if (accessKey) {
@@ -183,7 +193,7 @@ function initProfilePage() {
   });
 }
 
-// ==== ЛЕНТА ====
+// --- ЛЕНТА ---
 function initFeedPage() {
   if (!me) {
     $('posts').innerHTML = '<p style="text-align:center; color:var(--muted); padding: 20px;">Пожалуйста, <a href="/profile" style="color:var(--link);">войдите</a>.</p>';
@@ -192,7 +202,6 @@ function initFeedPage() {
     return;
   }
 
-  // Отображение имени выбранного файла
   $('mediaInput')?.addEventListener('change', (e) => {
     const span = document.querySelector('.file-name');
     if (span) span.textContent = e.target.files[0] ? '✓ ' + e.target.files[0].name.slice(0, 20) : 'Выбрать файл';
@@ -275,7 +284,7 @@ function initFeedPage() {
   });
 }
 
-// ==== ЛАЙКИ, КОММЕНТЫ, РЕПОСТЫ, ШЕРИНГ ====
+// --- ЛАЙКИ, КОММЕНТЫ, РЕПОСТЫ, ШЕРИНГ ---
 window.toggleLike = async (id, btn) => {
   try {
     const data = await api('/api/posts/' + id + '/like', { method: 'POST' });
@@ -364,7 +373,7 @@ window.deletePost = async (id) => {
   } catch(e) { showToast(e.message); }
 };
 
-// ==== МЕССЕНДЖЕР ====
+// --- МЕССЕНДЖЕР ---
 let currentChatUser = null;
 let chatInterval = null;
 
@@ -427,7 +436,7 @@ async function sendMessage() {
   } catch(e) { showToast(e.message); }
 }
 
-// ==== АДМИНКА ====
+// --- АДМИНКА ---
 async function loadAdminUsers() {
   const box = $('adminUsers'); if (!box) return;
   try {
