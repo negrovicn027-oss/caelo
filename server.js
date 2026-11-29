@@ -10,26 +10,19 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Настройка статики: раздаем файлы из public и автоматически добавляем .html
-// Благодаря этому /profile будет искать profile.html, /admin -> admin.html и т.д.
 const PUBLIC_DIR = path.join(__dirname, 'public');
 app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
 
-// Явные маршруты для надежности (чтобы точно не было 404)
 app.get('/', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
 app.get('/profile', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'profile.html')));
 app.get('/admin', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
 app.get('/messages', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'messages.html')));
 
-// --- База данных и загрузки ---
+// --- База данных ---
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
-
-// Создаем папки, если их нет
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-
-// Раздаем загруженные картинки и видео
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -46,28 +39,19 @@ let users = loadJSON(USERS_FILE, {});
 let posts = loadJSON(POSTS_FILE, []);
 let messages = loadJSON(MSGS_FILE, []);
 
-// --- Multer (загрузка медиа) ---
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOADS_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, crypto.randomBytes(16).toString('hex') + ext);
-  }
+  filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(file.originalname))
 });
-const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } }); // до 50 МБ
+const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } });
 
-// --- Настройка Владельца (Ender159) ---
+// --- Владелец ---
 const OWNER_USER = process.env.OWNER_USER || 'owner';
 const OWNER_PASS = process.env.OWNER_PASS || crypto.randomBytes(8).toString('hex');
 users[OWNER_USER] = {
-  username: OWNER_USER, 
-  passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
-  role: 'owner', 
-  createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
-  banned: false, 
-  color: '#f85149', 
-  isPremium: true, 
-  isVerified: true,
+  username: OWNER_USER, passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
+  role: 'owner', createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
+  banned: false, color: '#f85149', isPremium: true, isVerified: true,
   avatar: users[OWNER_USER] ? users[OWNER_USER].avatar : null
 };
 saveJSON(USERS_FILE, users);
@@ -76,7 +60,6 @@ const ROLE_LEVELS = { owner: 5, head_admin: 4, admin: 3, moderator: 2, event_mod
 const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
 const makeToken = () => crypto.randomBytes(32).toString('hex');
 
-// --- Вспомогательные функции ---
 function findUserByToken(token) {
   if (!token) return null;
   const now = Date.now();
@@ -90,11 +73,31 @@ function findUserByToken(token) {
   return null;
 }
 
+// --- Middleware Auth с проверкой бана ---
 function auth(req, res, next) {
   const raw = req.headers.authorization || '';
   const token = raw.replace(/^Bearer\s+/i, '') || req.query.token;
   const user = findUserByToken(token);
+  
   if (!user) return res.status(401).json({ error: 'Не авторизован' });
+
+  // Проверка бана
+  if (user.banned) {
+    if (user.banUntil === null || user.banUntil > Date.now()) {
+      return res.status(403).json({ 
+        error: 'Вы забанены', 
+        banReason: user.banReason || 'Причина не указана',
+        banUntil: user.banUntil
+      });
+    } else {
+      // Срок бана истек
+      user.banned = false;
+      user.banUntil = null;
+      user.banReason = null;
+      saveJSON(USERS_FILE, users);
+    }
+  }
+
   req.user = user;
   next();
 }
@@ -113,11 +116,11 @@ function publicUser(u) {
     username: u.username, role: u.role, createdAt: u.createdAt, 
     banned: !!u.banned, color: u.color || '#e6edf3', 
     isPremium: !!u.isPremium, isVerified: !!u.isVerified,
-    avatar: u.avatar || null
+    avatar: u.avatar || null, banUntil: u.banUntil, banReason: u.banReason
   };
 }
 
-// --- AUTH API ---
+// --- AUTH ---
 app.post('/api/register', async (req, res) => {
   const { username, password } = req.body || {};
   const name = username ? username.trim() : '';
@@ -140,6 +143,15 @@ app.post('/api/login', async (req, res) => {
   const { username, password } = req.body || {};
   const u = users[username ? username.trim() : ''];
   if (!u || !(await bcrypt.compare(password, u.passwordHash))) return res.status(400).json({ error: 'Неверный логин или пароль' });
+  
+  if (u.banned) {
+    if (u.banUntil === null || u.banUntil > Date.now()) {
+      return res.status(403).json({ error: 'Вы забанены', banReason: u.banReason, banUntil: u.banUntil });
+    } else {
+      u.banned = false; u.banUntil = null; u.banReason = null;
+    }
+  }
+
   u.token = makeToken();
   u.tokenExpiry = Date.now() + TOKEN_TTL;
   saveJSON(USERS_FILE, users);
@@ -148,17 +160,30 @@ app.post('/api/login', async (req, res) => {
 
 app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }));
 
-// --- POSTS API ---
+// --- DELETE ACCOUNT ---
+app.delete('/api/user/delete', auth, (req, res) => {
+  const username = req.user.username;
+  if (username === OWNER_USER) return res.status(403).json({ error: 'Нельзя удалить аккаунт создателя' });
+  
+  // Удаляем юзера
+  delete users[username];
+  // Удаляем его посты
+  posts = posts.filter(p => p.author !== username);
+  // Удаляем его сообщения
+  messages = messages.filter(m => m.from !== username && m.to !== username);
+  
+  saveJSON(USERS_FILE, users);
+  saveJSON(POSTS_FILE, posts);
+  saveJSON(MSGS_FILE, messages);
+  
+  res.json({ ok: true });
+});
+
+// --- POSTS ---
 app.get('/api/posts', auth, (req, res) => {
   const enrichedPosts = posts.map(p => {
     const author = users[p.author] || {};
-    return { 
-      ...p, 
-      authorColor: author.color || '#e6edf3', 
-      isVerified: !!author.isVerified, 
-      isPremium: !!author.isPremium,
-      avatar: author.avatar || null
-    };
+    return { ...p, authorColor: author.color || '#e6edf3', isVerified: !!author.isVerified, isPremium: !!author.isPremium, avatar: author.avatar || null };
   });
   res.json({ posts: enrichedPosts });
 });
@@ -166,18 +191,13 @@ app.get('/api/posts', auth, (req, res) => {
 app.post('/api/posts', auth, upload.single('media'), (req, res) => {
   const { text } = req.body || {};
   if ((!text || !text.trim()) && !req.file) return res.status(400).json({ error: 'Пустой пост' });
-  
   const p = { 
-    id: crypto.randomBytes(8).toString('hex'), 
-    author: req.user.username, 
+    id: crypto.randomBytes(8).toString('hex'), author: req.user.username, 
     text: text ? text.trim().slice(0, 2000) : '', 
     mediaUrl: req.file ? '/uploads/' + req.file.filename : null,
-    mediaType: req.file ? req.file.mimetype.split('/')[0] : null,
-    createdAt: Date.now() 
+    mediaType: req.file ? req.file.mimetype.split('/')[0] : null, createdAt: Date.now() 
   };
-  posts.unshift(p);
-  saveJSON(POSTS_FILE, posts);
-  res.json({ post: p });
+  posts.unshift(p); saveJSON(POSTS_FILE, posts); res.json({ post: p });
 });
 
 // --- PROFILE & PREMIUM ---
@@ -189,73 +209,76 @@ app.post('/api/user/avatar', auth, upload.single('avatar'), (req, res) => {
 });
 
 app.post('/api/premium/buy', auth, (req, res) => {
-  req.user.isPremium = true; 
-  saveJSON(USERS_FILE, users); 
-  res.json({ ok: true, user: publicUser(req.user) });
+  req.user.isPremium = true; saveJSON(USERS_FILE, users); res.json({ ok: true, user: publicUser(req.user) });
 });
 
 app.post('/api/user/color', auth, (req, res) => {
   if (!req.user.isPremium) return res.status(403).json({ error: 'Только Premium' });
-  req.user.color = req.body.color; 
-  saveJSON(USERS_FILE, users); 
-  res.json({ ok: true });
+  req.user.color = req.body.color; saveJSON(USERS_FILE, users); res.json({ ok: true });
 });
 
-// --- MESSENGER API ---
+// --- MESSENGER ---
 app.get('/api/users', auth, (req, res) => {
-  const list = Object.values(users).filter(u => u.username !== req.user.username).map(publicUser);
-  res.json({ users: list });
+  res.json({ users: Object.values(users).filter(u => u.username !== req.user.username).map(publicUser) });
 });
-
 app.get('/api/messages/:username', auth, (req, res) => {
   const other = req.params.username;
-  const chat = messages.filter(m => 
-    (m.from === req.user.username && m.to === other) || 
-    (m.from === other && m.to === req.user.username)
-  ).sort((a, b) => a.timestamp - b.timestamp);
-  res.json({ messages: chat });
+  res.json({ messages: messages.filter(m => (m.from === req.user.username && m.to === other) || (m.from === other && m.to === req.user.username)).sort((a, b) => a.timestamp - b.timestamp) });
 });
-
 app.post('/api/messages', auth, (req, res) => {
   const { to, text } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Пустое сообщение' });
-  const msg = { 
-    id: crypto.randomBytes(8).toString('hex'), 
-    from: req.user.username, to, 
-    text: text.trim().slice(0, 1000), 
-    timestamp: Date.now() 
-  };
-  messages.push(msg);
-  saveJSON(MSGS_FILE, messages);
-  res.json({ ok: true, msg });
+  const msg = { id: crypto.randomBytes(8).toString('hex'), from: req.user.username, to, text: text.trim().slice(0, 1000), timestamp: Date.now() };
+  messages.push(msg); saveJSON(MSGS_FILE, messages); res.json({ ok: true, msg });
 });
 
-// --- ADMIN API ---
+// --- ADMIN & BANS ---
 app.get('/api/admin/users', auth, requireRole('moderator'), (req, res) => {
   res.json({ users: Object.values(users).map(publicUser) });
+});
+
+app.post('/api/admin/ban', auth, requireRole('moderator'), (req, res) => {
+  const { username, reason, duration } = req.body; // duration в часах или 'permanent'
+  const target = users[username];
+  if (!target || target.username === req.user.username) return res.status(400).json({ error: 'Ошибка' });
+  
+  const initLvl = ROLE_LEVELS[req.user.role] || 0;
+  const targetLvl = ROLE_LEVELS[target.role] || 0;
+  if (targetLvl >= initLvl) return res.status(403).json({ error: 'Нельзя банить равного или выше' });
+
+  target.banned = true;
+  target.banReason = reason || 'Без причины';
+  target.banUntil = duration === 'permanent' ? null : Date.now() + (Number(duration) * 3600 * 1000);
+  
+  // Сбрасываем токен, чтобы выкинуть его с сайта
+  target.token = null; 
+  target.tokenExpiry = null;
+
+  saveJSON(USERS_FILE, users);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/unban', auth, requireRole('moderator'), (req, res) => {
+  const target = users[req.body.username];
+  if (target) {
+    target.banned = false; target.banUntil = null; target.banReason = null;
+    saveJSON(USERS_FILE, users);
+  }
+  res.json({ ok: true });
 });
 
 app.post('/api/admin/set-role', auth, requireRole('admin'), (req, res) => {
   const target = users[req.body.username];
   if (!target || target.username === req.user.username) return res.status(400).json({ error: 'Ошибка' });
   if (ROLE_LEVELS[target.role] >= ROLE_LEVELS[req.user.role] || ROLE_LEVELS[req.body.role] >= ROLE_LEVELS[req.user.role]) return res.status(403).json({ error: 'Нет прав' });
-  target.role = req.body.role; 
-  saveJSON(USERS_FILE, users); 
-  res.json({ ok: true });
+  target.role = req.body.role; saveJSON(USERS_FILE, users); res.json({ ok: true });
 });
-
 app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => {
-  const t = users[req.body.username]; 
-  if(t) { t.isPremium = !t.isPremium; saveJSON(USERS_FILE, users); } 
-  res.json({ ok: true });
+  const t = users[req.body.username]; if(t) { t.isPremium = !t.isPremium; saveJSON(USERS_FILE, users); } res.json({ ok: true });
 });
-
 app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => {
-  const t = users[req.body.username]; 
-  if(t) { t.isVerified = !t.isVerified; saveJSON(USERS_FILE, users); } 
-  res.json({ ok: true });
+  const t = users[req.body.username]; if(t) { t.isVerified = !t.isVerified; saveJSON(USERS_FILE, users); } res.json({ ok: true });
 });
 
-// --- ЗАПУСК ---
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => console.log(`[caelo] Server listening on port ${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`[caelo] Server listening on ${PORT}`));
