@@ -3,61 +3,38 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Caelo</title>
+  <title>Caelo - Лента</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <nav>
-  <span id="navBrand">Caelo</span>
-  <div id="navGuest" style="display:flex">
-    <button id="btnShowLogin">Вход</button>
-    <button id="btnShowRegister">Регистрация</button>
+  <a href="/" id="navBrand">Caelo</a>
+  <div class="nav-links" id="navAuth">
+    <a href="/profile">Войти</a>
   </div>
-  <div id="navUser" style="display:none">
+  <div class="nav-links" id="navUser" style="display:none;">
+    <a href="/">Лента</a>
+    <a href="/profile">Профиль</a>
     <span id="navUsername"></span>
-    <span id="navRole"></span>
-    <button id="btnShowAdmin" style="display:none">Админ</button>
     <button id="btnLogout">Выйти</button>
   </div>
 </nav>
-
 <main>
-  <section id="authSection">
-    <div id="loginBox">
-      <h3>Вход</h3>
-      <input id="loginUsername" placeholder="Логин">
-      <input id="loginPassword" type="password" placeholder="Пароль">
-      <button id="btnLogin">Войти</button>
-    </div>
-    <div id="registerBox" style="display:none">
-      <h3>Регистрация</h3>
-      <input id="regUsername" placeholder="Логин">
-      <input id="regPassword" type="password" placeholder="Пароль">
-      <button id="btnRegister">Зарегистрироваться</button>
-    </div>
-    <p id="authMsg"></p>
-  </section>
-
-  <section id="feedSection" style="display:none">
+  <section id="feedSection">
     <h3>Лента</h3>
     <textarea id="postText" placeholder="Что нового?"></textarea>
-    <button id="btnPost">Опубликовать</button>
+    <button id="btnPost" style="display:block; margin-left:auto;">Опубликовать</button>
     <div id="posts"></div>
   </section>
-
-  <section id="adminSection" style="display:none">
-    <h3>Админ-панель</h3>
-    <div id="adminUsers"></div>
-  </section>
 </main>
-
-<div id="banScreen">
-  <h2>Вы забанены</h2>
-  <p id="banReason"></p>
-  <p id="banUntil"></p>
-  <button id="btnBanLogout">Выйти</button>
-</div>
-
-<script src="script.js"></script>
+<script src="app.js"></script>
+<script>
+  // Дополнительная логика для отправки поста
+  $('btnPost')?.addEventListener('click', async () => {
+    const text = $('postText').value.trim(); if(!text) return;
+    try { await api('/api/posts', {method:'POST', body: JSON.stringify({text})}); $('postText').value=''; window.location.reload(); } 
+    catch(e){alert(e.message);}
+  });
+</script>
 </body>
 </html>
