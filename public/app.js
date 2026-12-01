@@ -44,6 +44,65 @@ function initTheme() {
   });
 }
 
+let peopleSearchUsers = null;
+let peopleSearchLoading = false;
+
+function initPeopleSearch() {
+  const input = $('searchInput');
+  const results = $('searchResults');
+  if (!input || !results) return;
+
+  const hideResults = () => { results.style.display = 'none'; results.replaceChildren(); };
+  const renderResults = (query) => {
+    const q = query.trim().toLocaleLowerCase();
+    results.replaceChildren();
+    if (!q) return hideResults();
+    const matches = (peopleSearchUsers || []).filter(u =>
+      String(u.username || '').toLocaleLowerCase().includes(q)
+    ).slice(0, 8);
+    if (!matches.length) {
+      const empty = document.createElement('div');
+      empty.className = 'search-result';
+      empty.textContent = 'Пользователи не найдены';
+      results.appendChild(empty);
+    } else {
+      matches.forEach(u => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'search-result';
+        item.textContent = u.username;
+        item.addEventListener('click', () => {
+          window.location.href = '/messages?user=' + encodeURIComponent(u.username);
+        });
+        results.appendChild(item);
+      });
+    }
+    results.style.display = 'block';
+  };
+
+  input.addEventListener('input', async () => {
+    if (!peopleSearchUsers && !peopleSearchLoading) {
+      peopleSearchLoading = true;
+      try {
+        const data = await api('/api/users');
+        peopleSearchUsers = data.users || [];
+      } catch (e) {
+        results.textContent = 'Не удалось загрузить пользователей';
+        results.style.display = 'block';
+      } finally {
+        peopleSearchLoading = false;
+      }
+    }
+    if (peopleSearchUsers) renderResults(input.value);
+  });
+  input.addEventListener('focus', () => {
+    if (peopleSearchUsers && input.value.trim()) renderResults(input.value);
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.search-box')) hideResults();
+  });
+}
+
 function updateNav() {
   const logged = !!me;
   if ($('navAuth')) $('navAuth').style.display = logged ? 'none' : 'flex';
@@ -149,6 +208,8 @@ async function initMessagesPage() {
   if (!me) return window.location.href = '/profile';
   const { users } = await api('/api/users');
   $('usersList').innerHTML = users.map(u => `<div class="contact-item" onclick="window.openChat(${inlineArg(u.username)})"><b>${escapeHTML(u.username)}</b> <span style="font-size:10px;color:${Date.now()-u.lastSeen<300000?'#2ea043':'gray'}">●</span></div>`).join('');
+  const requestedUser = new URLSearchParams(window.location.search).get('user');
+  if (requestedUser && users.some(u => u.username === requestedUser)) await window.openChat(requestedUser);
   $('btnSendMsg')?.addEventListener('click', sendMessage);
   $('msgInput')?.addEventListener('keypress', (e) => { if(e.key==='Enter') sendMessage(); });
   $('btnClearChat')?.addEventListener('click', async () => {
@@ -244,6 +305,7 @@ async function initApp() {
   $('btnLogout')?.addEventListener('click', () => { token = null; localStorage.removeItem('caelo_token'); window.location.href='/'; });
   if ($('loginForm')) initProfilePage();
   if ($('posts')) initFeedPage();
+  if ($('searchInput')) initPeopleSearch();
   if ($('chatHeader')) initMessagesPage();
   if ($('adminUsers')) initAdminPage();
 }
