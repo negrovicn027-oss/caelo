@@ -50,17 +50,62 @@ let notifications = loadJSON(NOTIFS_FILE, {});
 let reports = loadJSON(REPORTS_FILE, []);
 let logs = loadJSON(LOGS_FILE, []);
 
+const MIME_EXTENSIONS = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'video/mp4': '.mp4',
+  'audio/mpeg': '.mp3'
+};
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOADS_DIR),
-  filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(file.originalname))
+  // Не используем расширение, переданное пользователем.
+  filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + (MIME_EXTENSIONS[file.mimetype] || '.bin'))
 });
-const upload = multer({ 
-  storage, limits: { fileSize: 50 * 1024 * 1024 },
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 15 * 1024 * 1024, files: 2, fields: 10, fieldSize: 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowed = ['image/jpeg', 'image/png', 'image/gif', 'video/mp4', 'audio/mpeg'];
-    if (allowed.includes(file.mimetype)) cb(null, true); else cb(new Error('Недопустимый тип файла'));
+    if (MIME_EXTENSIONS[file.mimetype]) cb(null, true);
+    else cb(new Error('Недопустимый тип файла'));
   }
 });
+
+// MIME-заголовок присылает клиент, поэтому дополнительно проверяем сигнатуру содержимого.
+function hasValidFileSignature(file) {
+  const fd = fs.openSync(file.path, 'r');
+  const header = Buffer.alloc(16);
+  let bytesRead;
+  try { bytesRead = fs.readSync(fd, header, 0, header.length, 0); }
+  finally { fs.closeSync(fd); }
+  const b = header.subarray(0, bytesRead);
+  switch (file.mimetype) {
+    case 'image/jpeg': return b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    case 'image/png': return b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    case 'image/gif': return b.length >= 6 && (b.subarray(0, 6).toString('ascii') === 'GIF87a' || b.subarray(0, 6).toString('ascii') === 'GIF89a');
+    case 'video/mp4': return b.length >= 8 && b.subarray(4, 8).toString('ascii') === 'ftyp';
+    case 'audio/mpeg': return b.length >= 3 && (b.subarray(0, 3).toString('ascii') === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0));
+    default: return false;
+  }
+}
+
+function validateUploadedFiles(req, res, next) {
+  const files = [
+    ...(req.file ? [req.file] : []),
+    ...Object.values(req.files || {}).flat()
+  ];
+  for (const file of files) {
+    if (!hasValidFileSignature(file)) {
+      for (const uploaded of files) {
+        try { fs.unlinkSync(uploaded.path); } catch {}
+      }
+      return res.status(400).json({ error: 'Содержимое файла не соответствует заявленному типу' });
+    }
+  }
+  next();
+}
 
 const OWNER_USER = process.env.OWNER_USER || 'owner';
 const OWNER_PASS = process.env.OWNER_PASS || crypto.randomBytes(8).toString('hex');
@@ -167,7 +212,7 @@ app.get('/api/posts', auth, (req, res) => {
   res.json({ posts: enriched });
 });
 
-app.post('/api/posts', auth, upload.single('media'), (req, res) => {
+app.post('/api/posts', auth, upload.single('media'), validateUploadedFiles, (req, res) => {
   const { text } = req.body;
   if (!text && !req.file) return res.status(400).json({ error: 'Пусто' });
   const p = { id: crypto.randomBytes(8).toString('hex'), author: req.user.username, text: text || '', mediaUrl: req.file ? '/uploads/' + req.file.filename : null, mediaType: req.file ? req.file.mimetype.split('/')[0] : null, createdAt: Date.now(), likes: [], reposts: [], comments: [], pinned: false };
@@ -185,7 +230,7 @@ app.delete('/api/posts/:id', auth, (req, res) => {
 });
 
 // --- PROFILE & MESSENGER ---
-app.post('/api/user/update', auth, upload.fields([{ name: 'avatar', maxCount: 1 }, { name: 'cover', maxCount: 1 }]), (req, res) => {
+app.post('/api/user/update', auth, upload.fields([{ name: 'avatar', maxCount: 1 }, { name: 'cover', maxCount: 1 }]), validateUploadedFiles, (req, res) => {
   if (req.files['avatar']) req.user.avatar = '/uploads/' + req.files['avatar'][0].filename;
   if (req.files['cover']) req.user.cover = '/uploads/' + req.files['cover'][0].filename;
   if (req.body.bio !== undefined) req.user.bio = req.body.bio.slice(0, 200);
@@ -311,6 +356,17 @@ app.post('/api/posts/:id/like', auth, (req, res) => { const p = posts.find(p => 
 app.post('/api/posts/:id/comments', auth, (req, res) => { const p = posts.find(p => p.id === req.params.id); if(p&&req.body.text){ const c={id:crypto.randomBytes(4).toString('hex'),author:req.user.username,text:req.body.text,createdAt:Date.now()}; p.comments.push(c); saveJSON(POSTS_FILE,posts); res.json({comment:c}); }});
 app.get('/api/posts/:id/comments', auth, (req, res) => { const p = posts.find(p => p.id === req.params.id); if(p) res.json({comments:p.comments}); else res.status(404).json({error:'Нет'}); });
 app.post('/api/posts/:id/repost', auth, (req, res) => { const p = posts.find(p => p.id === req.params.id); if(p){ const i=p.reposts.indexOf(req.user.username); if(i===-1)p.reposts.push(req.user.username); else p.reposts.splice(i,1); saveJSON(POSTS_FILE,posts); res.json({reposted:i===-1,count:p.reposts.length}); }});
+
+// Единый обработчик ошибок Multer и неожиданных ошибок API.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err instanceof multer.MulterError) {
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    return res.status(status).json({ error: status === 413 ? 'Файл слишком большой (максимум 15 MB)' : 'Ошибка загрузки файла' });
+  }
+  if (err) return res.status(400).json({ error: err.message || 'Некорректный запрос' });
+  next();
+});
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => console.log(`[caelo] Server on ${PORT}`));

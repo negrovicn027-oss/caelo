@@ -8,6 +8,10 @@ const escapeHTML = (str) => String(str).replace(/[&<>"']/g, function(m) {
   if (m === '&') return '&amp;'; if (m === '<') return '&lt;'; if (m === '>') return '&gt;'; if (m === '"') return '&quot;'; if (m === "'") return '&#039;'; return m;
 });
 
+const inlineArg = (value) => escapeHTML(JSON.stringify(String(value)).replace(/</g, '\\u003c'));
+const safeColor = (value) => /^#[0-9a-fA-F]{6}$/.test(String(value || '')) ? value : '#e6edf3';
+const safeUploadUrl = (value) => /^\/uploads\/[a-f0-9]{32}\.(jpg|png|gif|mp4|mp3)$/.test(String(value || '')) ? value : '';
+
 function showToast(msg, isErr = true) {
   let c = $('toast-container') || document.body.appendChild(Object.assign(document.createElement('div'), {id: 'toast-container'}));
   const t = document.createElement('div'); t.className = 'toast ' + (isErr ? 'error' : 'success'); t.textContent = msg;
@@ -46,8 +50,9 @@ function updateNav() {
   if ($('navUser')) $('navUser').style.display = logged ? 'flex' : 'none';
   if (logged) {
     if ($('navUsername')) {
-      let h = me.avatar ? `<img src="${me.avatar}" style="width:24px;height:24px;border-radius:50%;margin-right:5px;vertical-align:middle;">` : '';
-      h += `<span style="color:${me.color};font-weight:bold;">${escapeHTML(me.username)}</span>`;
+      const avatarUrl = safeUploadUrl(me.avatar);
+      let h = avatarUrl ? `<img src="${escapeHTML(avatarUrl)}" style="width:24px;height:24px;border-radius:50%;margin-right:5px;vertical-align:middle;">` : '';
+      h += `<span style="color:${safeColor(me.color)};font-weight:bold;">${escapeHTML(me.username)}</span>`;
       if (me.isVerified) h += ' <span class="verified-badge">✔</span>';
       if (me.isPremium) h += ' <span class="premium-crown">👑</span>';
       $('navUsername').innerHTML = h;
@@ -94,27 +99,28 @@ function initFeedPage() {
       const { posts } = await api('/api/posts');
       $('posts').innerHTML = posts.map(p => {
         const canDel = p.author === me.username || ({ owner: 5, head_admin: 4, admin: 3, moderator: 2 }[me.role] || 0) >= 2;
-        let media = p.mediaUrl ? (p.mediaType === 'image' ? `<img src="${p.mediaUrl}" class="post-media">` : `<video src="${p.mediaUrl}" controls class="post-media"></video>`) : '';
+        const mediaUrl = safeUploadUrl(p.mediaUrl);
+        let media = mediaUrl ? (p.mediaType === 'image' ? `<img src="${escapeHTML(mediaUrl)}" class="post-media">` : `<video src="${escapeHTML(mediaUrl)}" controls class="post-media"></video>`) : '';
         return `
         <div class="post">
           <div class="post-layout">
-            ${p.avatar ? `<img src="${p.avatar}" class="post-avatar">` : `<div class="post-avatar placeholder">${p.author[0]}</div>`}
+            ${safeUploadUrl(p.avatar) ? `<img src="${escapeHTML(safeUploadUrl(p.avatar))}" class="post-avatar">` : `<div class="post-avatar placeholder">${escapeHTML((p.author || '?')[0])}</div>`}
             <div class="post-content">
               <div class="post-head" style="display:flex; justify-content:space-between;">
-                <div><span class="post-author" style="color:${p.authorColor}">${escapeHTML(p.author)}</span> ${p.isVerified?'<span class="verified-badge">✔</span>':''} <span style="color:var(--muted);font-size:13px;">${new Date(p.createdAt).toLocaleString()}</span></div>
-                ${canDel ? `<button class="post-delete-btn" onclick="deletePost('${p.id}')">🗑️</button>` : ''}
+                <div><span class="post-author" style="color:${safeColor(p.authorColor)}">${escapeHTML(p.author)}</span> ${p.isVerified?'<span class="verified-badge">✔</span>':''} <span style="color:var(--muted);font-size:13px;">${new Date(p.createdAt).toLocaleString()}</span></div>
+                ${canDel ? `<button class="post-delete-btn" onclick="deletePost(${inlineArg(p.id)})">🗑️</button>` : ''}
               </div>
               <div class="post-body">${escapeHTML(p.text)}</div>
               ${media}
               <div class="post-actions">
-                <button class="post-action ${p.likedByMe?'liked':''}" onclick="toggleLike('${p.id}', this)">${p.likedByMe?'❤️':'🤍'} ${p.likeCount}</button>
-                <button class="post-action" onclick="toggleComments('${p.id}')">💬 ${p.commentCount}</button>
-                <button class="post-action" onclick="repost('${p.id}', this)">🔁 ${p.repostCount}</button>
-                <button class="post-action" onclick="reportPost('${p.id}')">🚩</button>
+                <button class="post-action ${p.likedByMe?'liked':''}" onclick="toggleLike(${inlineArg(p.id)}, this)">${p.likedByMe?'❤️':'🤍'} ${p.likeCount}</button>
+                <button class="post-action" onclick="toggleComments(${inlineArg(p.id)})">💬 ${p.commentCount}</button>
+                <button class="post-action" onclick="repost(${inlineArg(p.id)}, this)">🔁 ${p.repostCount}</button>
+                <button class="post-action" onclick="reportPost(${inlineArg(p.id)})">🚩</button>
               </div>
-              <div class="comments-section" id="comments-${p.id}">
-                <div id="comments-list-${p.id}"></div>
-                <div class="comment-form"><input id="comment-input-${p.id}" placeholder="Комментарий..."><button onclick="postComment('${p.id}')">→</button></div>
+              <div class="comments-section" id="comments-${escapeHTML(p.id)}">
+                <div id="comments-list-${escapeHTML(p.id)}"></div>
+                <div class="comment-form"><input id="comment-input-${escapeHTML(p.id)}" placeholder="Комментарий..."><button onclick="postComment(${inlineArg(p.id)})">→</button></div>
               </div>
             </div>
           </div>
@@ -142,7 +148,7 @@ window.reportPost = async (id) => { const reason = prompt('Причина жал
 async function initMessagesPage() {
   if (!me) return window.location.href = '/profile';
   const { users } = await api('/api/users');
-  $('usersList').innerHTML = users.map(u => `<div class="contact-item" onclick="window.openChat('${u.username}')"><b>${escapeHTML(u.username)}</b> <span style="font-size:10px;color:${Date.now()-u.lastSeen<300000?'#2ea043':'gray'}">●</span></div>`).join('');
+  $('usersList').innerHTML = users.map(u => `<div class="contact-item" onclick="window.openChat(${inlineArg(u.username)})"><b>${escapeHTML(u.username)}</b> <span style="font-size:10px;color:${Date.now()-u.lastSeen<300000?'#2ea043':'gray'}">●</span></div>`).join('');
   $('btnSendMsg')?.addEventListener('click', sendMessage);
   $('msgInput')?.addEventListener('keypress', (e) => { if(e.key==='Enter') sendMessage(); });
   $('btnClearChat')?.addEventListener('click', async () => {
@@ -181,10 +187,10 @@ async function initAdminPage() {
 
   $('adminReports').innerHTML = data.reports.map(r => `
     <div class="admin-row">
-      <div>От <b>${escapeHTML(r.reporter)}</b> на ${r.type} <i>${escapeHTML(r.target)}</i><br><span style="color:var(--danger)">${escapeHTML(r.reason)}</span></div>
+      <div>От <b>${escapeHTML(r.reporter)}</b> на ${escapeHTML(r.type)} <i>${escapeHTML(r.target)}</i><br><span style="color:var(--danger)">${escapeHTML(r.reason)}</span></div>
       <div class="admin-actions">
-        ${r.type === 'post' ? `<button class="btn-sm" onclick="deletePost('${r.target}'); resolveReport('${r.id}')">Удалить пост</button>` : ''}
-        <button class="btn-sm" onclick="resolveReport('${r.id}')">Решено</button>
+        ${r.type === 'post' ? `<button class="btn-sm" onclick="deletePost(${inlineArg(r.target)}); resolveReport(${inlineArg(r.id)})">Удалить пост</button>` : ''}
+        <button class="btn-sm" onclick="resolveReport(${inlineArg(r.id)})">Решено</button>
       </div>
     </div>
   `).join('') || '<p style="color:var(--muted)">Жалоб нет</p>';
@@ -193,10 +199,10 @@ async function initAdminPage() {
     <div class="admin-row">
       <div><b>${escapeHTML(u.username)}</b> (${u.role}) ${u.banned?'<span style="color:red">[БАН]</span>':''}</div>
       <div class="admin-actions">
-        <button class="btn-sm btn-premium" onclick="adminAction('toggle-premium','${u.username}')">Prem</button>
-        <button class="btn-sm btn-verified" onclick="adminAction('toggle-verified','${u.username}')">Галка</button>
-        ${u.banned ? `<button class="btn-sm" onclick="unban('${u.username}')">Разбан</button>` : `<button class="btn-sm" style="background:var(--danger)" onclick="openBan('${u.username}')">Бан</button>`}
-        <select onchange="changeRole('${u.username}', this.value)" class="btn-sm">
+        <button class="btn-sm btn-premium" onclick="adminAction('toggle-premium',${inlineArg(u.username)})">Prem</button>
+        <button class="btn-sm btn-verified" onclick="adminAction('toggle-verified',${inlineArg(u.username)})">Галка</button>
+        ${u.banned ? `<button class="btn-sm" onclick="unban(${inlineArg(u.username)})">Разбан</button>` : `<button class="btn-sm" style="background:var(--danger)" onclick="openBan(${inlineArg(u.username)})">Бан</button>`}
+        <select onchange="changeRole(${inlineArg(u.username)}, this.value)" class="btn-sm">
           <option value="user" ${u.role==='user'?'selected':''}>Юзер</option>
           <option value="moderator" ${u.role==='moderator'?'selected':''}>Модер</option>
           <option value="admin" ${u.role==='admin'?'selected':''}>Админ</option>
@@ -208,7 +214,7 @@ async function initAdminPage() {
   $('adminLogs').innerHTML = data.logs.map(l => `
     <div style="font-size:12px; padding:8px 0; border-bottom:1px solid var(--border);">
       <b>${escapeHTML(l.admin)}</b> -> ${l.action} <i>${escapeHTML(l.target)}</i> <br> 
-      <span style="color:var(--muted)">${l.details} (${new Date(l.date).toLocaleString()})</span>
+      <span style="color:var(--muted)">${escapeHTML(l.details)} (${new Date(l.date).toLocaleString()})</span>
     </div>
   `).join('') || '<p style="color:var(--muted)">Пусто</p>';
 }
@@ -251,11 +257,11 @@ function initProfilePage() {
 
   if (me) {
     $('authSection').style.display = 'none'; $('settingsSection').style.display = 'block';
-    $('profileName').innerHTML = `<span style="color:${me.color}">${escapeHTML(me.username)}</span>`;
+    $('profileName').innerHTML = `<span style="color:${safeColor(me.color)}">${escapeHTML(me.username)}</span>`;
     $('statusText').textContent = me.role; $('bioText').textContent = me.bio || 'Нет описания'; $('bioInput').value = me.bio || '';
     $('followersCount').textContent = me.followers.length; $('followingCount').textContent = me.following.length;
-    if (me.avatar) { $('userAvatar').src = me.avatar; $('userAvatar').style.display = 'block'; }
-    if (me.cover) { $('userCover').src = me.cover; $('userCover').style.display = 'block'; }
+    if (safeUploadUrl(me.avatar)) { $('userAvatar').src = safeUploadUrl(me.avatar); $('userAvatar').style.display = 'block'; }
+    if (safeUploadUrl(me.cover)) { $('userCover').src = safeUploadUrl(me.cover); $('userCover').style.display = 'block'; }
     
     const uploadField = async (inputId, fieldName) => { const file = $(inputId).files[0]; if (!file) return; const fd = new FormData(); fd.append(fieldName, file); try { const d = await api('/api/user/update', { method: 'POST', body: fd }); me = d.user; window.location.reload(); } catch(e) { showToast(e.message); } };
     $('avatarInput')?.addEventListener('change', () => uploadField('avatarInput', 'avatar'));
