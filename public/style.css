@@ -95,6 +95,8 @@ nav {
 .search-box input { padding: 6px 12px; border-radius: 20px; background: var(--panel-hover); border: 1px solid var(--border); color: var(--text); outline: none; font-size: 13px; width: 160px; transition: width 0.3s; }
 .search-box input:focus { width: 200px; border-color: var(--link); }
 .search-dropdown { position: absolute; top: 110%; left: 0; right: 0; background: var(--panel-bg); backdrop-filter: var(--blur); border: 1px solid var(--border); border-radius: 8px; display: none; z-index: 1001; max-height: 250px; overflow-y: auto; }
+.search-result { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.search-result:hover { background: var(--panel-hover); }
 .search-item { padding: 10px 12px; cursor: pointer; border-bottom: 1px solid var(--border); font-size: 14px; }
 .search-item:hover { background: var(--panel-hover); }
 
