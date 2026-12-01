@@ -104,7 +104,7 @@ function initFeedPage() {
         return `
         <div class="post">
           <div class="post-layout">
-            ${p.avatar ? `<img src="${p.avatar}" class="post-avatar">` : `<div class="post-avatar placeholder">${escapeHTML((p.author || '?')[0])}</div>`}
+            ${safeUploadUrl(p.avatar) ? `<img src="${escapeHTML(safeUploadUrl(p.avatar))}" class="post-avatar">` : `<div class="post-avatar placeholder">${escapeHTML((p.author || '?')[0])}</div>`}
             <div class="post-content">
               <div class="post-head" style="display:flex; justify-content:space-between;">
                 <div><span class="post-author" style="color:${safeColor(p.authorColor)}">${escapeHTML(p.author)}</span> ${p.isVerified?'<span class="verified-badge">✔</span>':''} <span style="color:var(--muted);font-size:13px;">${new Date(p.createdAt).toLocaleString()}</span></div>
