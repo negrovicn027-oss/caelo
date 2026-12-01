@@ -17,7 +17,7 @@ app.use((req, res, next) => {
   const now = Date.now();
   if (!rateLimits[ip]) rateLimits[ip] = [];
   rateLimits[ip] = rateLimits[ip].filter(t => now - t < 60000); // 1 минута
-  if (rateLimits[ip].length > 100) return res.status(429).json({ error: 'Слишком много запросов' });
+  if (rateLimits[ip].length > 150) return res.status(429).json({ error: 'Слишком много запросов' });
   rateLimits[ip].push(now);
   next();
 });
@@ -72,13 +72,14 @@ users[OWNER_USER] = {
   username: OWNER_USER, passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
   role: 'owner', createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
   banned: false, color: '#f85149', isPremium: true, isVerified: true, avatar: null, cover: null, bio: 'Создатель Caelo', lastSeen: Date.now(),
-  followers: [], following: [], isPrivate: false, accessKey: null
+  followers: [], following: [], isPrivate: false, accessKey: users[OWNER_USER] ? users[OWNER_USER].accessKey : null
 };
 saveJSON(USERS_FILE, users);
 
 const ROLE_LEVELS = { owner: 5, head_admin: 4, admin: 3, moderator: 2, event_moderator: 1, user: 0 };
 const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
 const makeToken = () => crypto.randomBytes(32).toString('hex');
+const makeAccessKey = () => 'caelo_' + crypto.randomBytes(24).toString('hex');
 
 function findUserByToken(token) {
   if (!token) return null;
@@ -128,7 +129,7 @@ app.post('/api/register', async (req, res) => {
   if (name.length < 3 || password.length < 6) return res.status(400).json({ error: 'Логин > 3, пароль > 6' });
   if (users[name]) return res.status(400).json({ error: 'Занято' });
   const token = makeToken();
-  users[name] = { username: name, passwordHash: await bcrypt.hash(password, 10), role: 'user', createdAt: Date.now(), banned: false, color: '#e6edf3', isPremium: false, isVerified: false, avatar: null, cover: null, bio: '', followers: [], following: [], lastSeen: Date.now(), token, tokenExpiry: Date.now() + TOKEN_TTL };
+  users[name] = { username: name, passwordHash: await bcrypt.hash(password, 10), role: 'user', createdAt: Date.now(), banned: false, color: '#e6edf3', isPremium: false, isVerified: false, avatar: null, cover: null, bio: '', followers: [], following: [], lastSeen: Date.now(), token, tokenExpiry: Date.now() + TOKEN_TTL, accessKey: null };
   saveJSON(USERS_FILE, users);
   res.json({ token, user: publicUser(users[name]) });
 });
@@ -144,6 +145,18 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }));
+
+app.delete('/api/user/delete', auth, (req, res) => {
+  const username = req.user.username;
+  if (username === OWNER_USER) return res.status(403).json({ error: 'Нельзя удалить аккаунт создателя' });
+  delete users[username];
+  posts = posts.filter(p => p.author !== username);
+  messages = messages.filter(m => m.from !== username && m.to !== username);
+  saveJSON(USERS_FILE, users);
+  saveJSON(POSTS_FILE, posts);
+  saveJSON(MSGS_FILE, messages);
+  res.json({ ok: true });
+});
 
 // --- NOTIFICATIONS & SEARCH ---
 app.get('/api/notifications', auth, (req, res) => res.json({ notifications: notifications[req.user.username] || [] }));
@@ -193,6 +206,14 @@ app.post('/api/posts/:id/like', auth, (req, res) => {
   saveJSON(POSTS_FILE, posts); res.json({ liked: i === -1, count: p.likes.length });
 });
 
+app.post('/api/posts/:id/repost', auth, (req, res) => {
+  const p = posts.find(p => p.id === req.params.id);
+  if (!p) return res.status(404).json({ error: 'Нет' });
+  const i = p.reposts.indexOf(req.user.username);
+  if (i === -1) { p.reposts.push(req.user.username); sendNotif(p.author, req.user.username, 'repost', p.id); } else p.reposts.splice(i, 1);
+  saveJSON(POSTS_FILE, posts); res.json({ reposted: i === -1, count: p.reposts.length });
+});
+
 app.get('/api/posts/:id/comments', auth, (req, res) => {
   const p = posts.find(p => p.id === req.params.id);
   if (!p) return res.status(404).json({ error: 'Нет' });
@@ -233,6 +254,13 @@ app.post('/api/user/:username/follow', auth, (req, res) => {
   res.json({ ok: true, following: req.user.following.includes(target.username), count: target.followers.length });
 });
 
+app.get('/api/user/access-key', auth, (req, res) => res.json({ accessKey: req.user.accessKey || null }));
+app.post('/api/user/access-key', auth, (req, res) => {
+  req.user.accessKey = makeAccessKey();
+  saveJSON(USERS_FILE, users);
+  res.json({ ok: true, accessKey: req.user.accessKey });
+});
+
 // --- REPORTS ---
 app.post('/api/reports', auth, (req, res) => {
   const { type, target, reason } = req.body;
@@ -269,7 +297,10 @@ app.post('/api/admin/set-role', auth, requireRole('admin'), (req, res) => {
 app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => { const t = users[req.body.username]; if (t) { t.isPremium = !t.isPremium; saveJSON(USERS_FILE, users); } res.json({ ok: true }); });
 app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => { const t = users[req.body.username]; if (t) { t.isVerified = !t.isVerified; saveJSON(USERS_FILE, users); } res.json({ ok: true }); });
 
-// --- MESSENGER (С защитой) ---
+// --- MESSENGER (Восстановлено) ---
+app.get('/api/users', auth, (req, res) => {
+  res.json({ users: Object.values(users).filter(u => u.username !== req.user.username).map(publicUser) });
+});
 app.get('/api/messages/:username', auth, (req, res) => {
   const other = req.params.username;
   if (!users[other] && other !== req.user.username) return res.status(404).json({ error: 'Нет юзера' });
