@@ -22,7 +22,11 @@
   <section class="chat-container glass">
     <div class="chat-sidebar"><h3>Контакты</h3><div id="usersList"></div></div>
     <div class="chat-main">
-      <div id="chatHeader" class="chat-header">Выберите чат</div>
+      <div id="chatHeader" class="chat-header">
+        <span id="chatName">Выберите чат</span>
+        <span id="chatStatus" style="font-size:12px; color:var(--muted);"></span>
+        <button id="btnClearChat" style="display:none; float:right; font-size:12px; padding:4px 8px; background:transparent; border:1px solid var(--danger); color:var(--danger);">Очистить</button>
+      </div>
       <div id="messagesBox" class="chat-messages"></div>
       <div id="chatInputBox" class="chat-input-area">
         <input id="msgInput" placeholder="Сообщение...">
