@@ -64,13 +64,15 @@ const upload = multer({
 
 const OWNER_USER = process.env.OWNER_USER || 'owner';
 const OWNER_PASS = process.env.OWNER_PASS || crypto.randomBytes(8).toString('hex');
-users[OWNER_USER] = {
-  username: OWNER_USER, passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
-  role: 'owner', createdAt: users[OWNER_USER] ? users[OWNER_USER].createdAt : Date.now(),
-  banned: false, color: '#f85149', isPremium: true, isVerified: true, avatar: null, cover: null, bio: 'Создатель Caelo', lastSeen: Date.now(),
-  followers: [], following: [], isPrivate: false, accessKey: null
-};
-saveJSON(USERS_FILE, users);
+if (!users[OWNER_USER]) {
+  users[OWNER_USER] = {
+    username: OWNER_USER, passwordHash: bcrypt.hashSync(OWNER_PASS, 10),
+    role: 'owner', createdAt: Date.now(),
+    banned: false, color: '#f85149', isPremium: true, isVerified: true, avatar: null, cover: null, bio: 'Создатель Caelo', lastSeen: Date.now(),
+    followers: [], following: [], isPrivate: false, accessKey: null
+  };
+  saveJSON(USERS_FILE, users);
+}
 
 const ROLE_LEVELS = { owner: 5, head_admin: 4, admin: 3, moderator: 2, event_moderator: 1, user: 0 };
 const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
@@ -140,7 +142,15 @@ app.post('/api/login', async (req, res) => {
   const { username, password } = req.body;
   const u = users[username ? username.trim() : ''];
   if (!u || !(await bcrypt.compare(password, u.passwordHash))) return res.status(400).json({ error: 'Неверные данные' });
-  if (u.banned && u.banUntil > Date.now()) return res.status(403).json({ error: 'Забанен', banReason: u.banReason, banUntil: u.banUntil });
+  if (u.banned) {
+    if (u.banUntil === null || u.banUntil === undefined || u.banUntil > Date.now()) {
+      return res.status(403).json({ error: 'Забанен', banReason: u.banReason, banUntil: u.banUntil });
+    }
+    // Срок временной блокировки истёк — снимаем её при следующем входе.
+    u.banned = false;
+    u.banUntil = null;
+    u.banReason = null;
+  }
   u.token = makeToken(); u.tokenExpiry = Date.now() + TOKEN_TTL; u.lastSeen = Date.now();
   saveJSON(USERS_FILE, users);
   res.json({ token: u.token, user: publicUser(u) });
@@ -245,22 +255,56 @@ app.post('/api/admin/ban', auth, requireRole('moderator'), (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/unban', auth, requireRole('moderator'), (req, res) => { 
-  const t = users[req.body.username]; 
-  if (t) { t.banned = false; t.banUntil = null; saveJSON(USERS_FILE, users); addLog(req.user.username, 'UNBAN', t.username, 'Разбанен'); } 
-  res.json({ ok: true }); 
+app.post('/api/admin/unban', auth, requireRole('moderator'), (req, res) => {
+  const t = users[req.body.username];
+  if (!t) return res.status(404).json({ error: 'Пользователь не найден' });
+  if (t.username === OWNER_USER || t.username === req.user.username ||
+      (ROLE_LEVELS[t.role] || 0) >= (ROLE_LEVELS[req.user.role] || 0)) {
+    return res.status(403).json({ error: 'Нельзя снять блокировку с этого пользователя' });
+  }
+  t.banned = false;
+  t.banUntil = null;
+  t.banReason = null;
+  saveJSON(USERS_FILE, users);
+  addLog(req.user.username, 'UNBAN', t.username, 'Разбанен');
+  res.json({ ok: true });
 });
 
 app.post('/api/admin/set-role', auth, requireRole('admin'), (req, res) => {
   const t = users[req.body.username];
+  const allowedRoles = ['user', 'moderator', 'admin'];
   if (!t || t.username === req.user.username || t.username === OWNER_USER) return res.status(403).json({ error: 'Нельзя изменить роль' });
+  if (!allowedRoles.includes(req.body.role)) return res.status(400).json({ error: 'Недопустимая роль' });
   if ((ROLE_LEVELS[t.role] || 0) >= (ROLE_LEVELS[req.user.role] || 0) || (ROLE_LEVELS[req.body.role] || 0) >= (ROLE_LEVELS[req.user.role] || 0)) return res.status(403).json({ error: 'Нет прав' });
   addLog(req.user.username, 'SET_ROLE', t.username, `Выдана роль: ${req.body.role}`);
   t.role = req.body.role; saveJSON(USERS_FILE, users); res.json({ ok: true });
 });
 
-app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => { const t = users[req.body.username]; if (t) { t.isPremium = !t.isPremium; saveJSON(USERS_FILE, users); addLog(req.user.username, 'TOGGLE_PREMIUM', t.username, t.isPremium?'Выдан':'Снят'); } res.json({ ok: true }); });
-app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => { const t = users[req.body.username]; if (t) { t.isVerified = !t.isVerified; saveJSON(USERS_FILE, users); addLog(req.user.username, 'TOGGLE_VERIFIED', t.username, t.isVerified?'Выдана':'Снята'); } res.json({ ok: true }); });
+function canManageAccount(actor, target) {
+  return !!target && target.username !== actor.username &&
+    target.username !== OWNER_USER &&
+    (ROLE_LEVELS[target.role] || 0) < (ROLE_LEVELS[actor.role] || 0);
+}
+
+app.post('/api/admin/toggle-premium', auth, requireRole('admin'), (req, res) => {
+  const t = users[req.body.username];
+  if (!t) return res.status(404).json({ error: 'Пользователь не найден' });
+  if (!canManageAccount(req.user, t)) return res.status(403).json({ error: 'Недостаточно прав для изменения этого аккаунта' });
+  t.isPremium = !t.isPremium;
+  saveJSON(USERS_FILE, users);
+  addLog(req.user.username, 'TOGGLE_PREMIUM', t.username, t.isPremium ? 'Выдан' : 'Снят');
+  res.json({ ok: true, isPremium: t.isPremium });
+});
+
+app.post('/api/admin/toggle-verified', auth, requireRole('admin'), (req, res) => {
+  const t = users[req.body.username];
+  if (!t) return res.status(404).json({ error: 'Пользователь не найден' });
+  if (!canManageAccount(req.user, t)) return res.status(403).json({ error: 'Недостаточно прав для изменения этого аккаунта' });
+  t.isVerified = !t.isVerified;
+  saveJSON(USERS_FILE, users);
+  addLog(req.user.username, 'TOGGLE_VERIFIED', t.username, t.isVerified ? 'Выдана' : 'Снята');
+  res.json({ ok: true, isVerified: t.isVerified });
+});
 
 // Дополнительные роуты для лайков и комментов (сокращены для читаемости, но они есть)
 app.post('/api/posts/:id/like', auth, (req, res) => { const p = posts.find(p => p.id === req.params.id); if(p){ const i=p.likes.indexOf(req.user.username); if(i===-1)p.likes.push(req.user.username); else p.likes.splice(i,1); saveJSON(POSTS_FILE,posts); res.json({liked:i===-1,count:p.likes.length}); }});
