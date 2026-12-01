@@ -6,46 +6,27 @@
   <link rel="icon" type="image/png" href="/favicon.png">
   <title>Caelo - Сообщения</title>
   <link rel="stylesheet" href="style.css">
-  <script>
-    const savedTheme = localStorage.getItem('caelo_theme') || 'dark';
-    document.documentElement.setAttribute('data-theme', savedTheme);
-  </script>
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('caelo_theme') || 'dark');</script>
 </head>
 <body>
 <nav class="glass">
   <a href="/" id="navBrand">Caelo</a>
-  <div class="nav-links" id="navAuth">
-    <label class="theme-switch">
-      <input type="checkbox" id="themeToggleCheckbox">
-      <span class="slider round"></span>
-    </label>
-    <a href="/profile" class="btn-auth">Войти / Регистрация</a>
-  </div>
+  <div class="nav-links" id="navAuth"><a href="/profile" class="btn-auth">Войти</a></div>
   <div class="nav-links" id="navUser" style="display:none;">
-    <a href="/">Лента</a>
-    <a href="/messages">Сообщения</a>
-    <a href="/profile">Профиль</a>
-    <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
-    <span id="navUsername" style="margin-left: 10px;"></span>
-    <label class="theme-switch">
-      <input type="checkbox" id="themeToggleCheckbox">
-      <span class="slider round"></span>
-    </label>
+    <a href="/">Лента</a><a href="/messages">Сообщения</a><a href="/profile">Профиль</a><a href="/admin" id="navAdmin" style="display:none;">Админка</a>
+    <span id="navUsername"></span>
     <button id="btnLogout" class="btn-logout">Выйти</button>
   </div>
 </nav>
 <main>
   <section class="chat-container glass">
-    <div class="chat-sidebar">
-      <h3 style="font-size: 16px; margin-bottom: 10px;">Контакты</h3>
-      <div id="usersList"></div>
-    </div>
-    <div class="chat-main" style="background: transparent;">
-      <div id="chatHeader" class="chat-header">Выберите собеседника</div>
+    <div class="chat-sidebar"><h3>Контакты</h3><div id="usersList"></div></div>
+    <div class="chat-main">
+      <div id="chatHeader" class="chat-header">Выберите чат</div>
       <div id="messagesBox" class="chat-messages"></div>
       <div id="chatInputBox" class="chat-input-area">
-        <input id="msgInput" placeholder="Написать сообщение...">
-        <button id="btnSendMsg">Отправить</button>
+        <input id="msgInput" placeholder="Сообщение...">
+        <button id="btnSendMsg">➤</button>
       </div>
     </div>
   </section>
