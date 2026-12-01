@@ -6,43 +6,39 @@
   <link rel="icon" type="image/png" href="/favicon.png">
   <title>Caelo - Лента</title>
   <link rel="stylesheet" href="style.css">
-  <script>
-    const savedTheme = localStorage.getItem('caelo_theme') || 'dark';
-    document.documentElement.setAttribute('data-theme', savedTheme);
-  </script>
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('caelo_theme') || 'dark');</script>
 </head>
 <body>
 <nav class="glass">
   <a href="/" id="navBrand">Caelo</a>
   <div class="nav-links" id="navAuth">
-    <label class="theme-switch">
-      <input type="checkbox" id="themeToggleCheckbox">
-      <span class="slider round"></span>
-    </label>
-    <a href="/profile" class="btn-auth">Войти / Регистрация</a>
+    <label class="theme-switch"><input type="checkbox" id="themeToggleCheckbox"><span class="slider round"></span></label>
+    <a href="/profile" class="btn-auth">Войти</a>
   </div>
   <div class="nav-links" id="navUser" style="display:none;">
+    <div class="search-box"><input type="text" id="searchInput" placeholder="Поиск людей..."><div id="searchResults" class="search-dropdown"></div></div>
     <a href="/">Лента</a>
     <a href="/messages">Сообщения</a>
     <a href="/profile">Профиль</a>
     <a href="/admin" id="navAdmin" style="display:none;">Админка</a>
+    <div class="notif-bell" id="navNotif">🔔<span id="notifBadge" class="badge" style="display:none;">0</span></div>
     <span id="navUsername" style="margin-left: 10px;"></span>
-    <label class="theme-switch">
-      <input type="checkbox" id="themeToggleCheckbox">
-      <span class="slider round"></span>
-    </label>
+    <label class="theme-switch"><input type="checkbox" id="themeToggleCheckbox"><span class="slider round"></span></label>
     <button id="btnLogout" class="btn-logout">Выйти</button>
   </div>
 </nav>
 <main>
+  <!-- Уведомления -->
+  <div id="notifPanel" class="glass notif-panel" style="display:none;">
+    <h3>Уведомления</h3>
+    <div id="notifList"></div>
+  </div>
+
   <section id="feedSection" class="glass">
     <h3>Лента</h3>
     <textarea id="postText" placeholder="Что нового?"></textarea>
     <div class="compose-actions">
-      <label class="file-label">
-        📎 <span class="file-name">Выбрать файл</span>
-        <input type="file" id="mediaInput" accept="image/*,video/*,audio/*">
-      </label>
+      <label class="file-label">📎 <span class="file-name">Файл</span><input type="file" id="mediaInput" accept="image/*,video/*,audio/*"></label>
       <button id="btnPost">Опубликовать</button>
     </div>
     <div id="posts"></div>
