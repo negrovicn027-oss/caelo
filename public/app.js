@@ -3,6 +3,11 @@ let token = localStorage.getItem('caelo_token') || null;
 let me = null;
 let notifInterval = null;
 
+// Функция для защиты от XSS (экранирование HTML)
+const escapeHTML = (str) => String(str).replace(/[&<>"']/g, function(m) {
+  if (m === '&') return '&amp;'; if (m === '<') return '&lt;'; if (m === '>') return '&gt;'; if (m === '"') return '&quot;'; if (m === "'") return '&#039;'; return m;
+});
+
 function showToast(msg, isErr = true) {
   let c = $('toast-container') || document.body.appendChild(Object.assign(document.createElement('div'), {id: 'toast-container'}));
   const t = document.createElement('div'); t.className = 'toast ' + (isErr ? 'error' : 'success'); t.textContent = msg;
@@ -42,14 +47,13 @@ function updateNav() {
   if (logged) {
     if ($('navUsername')) {
       let h = me.avatar ? `<img src="${me.avatar}" style="width:24px;height:24px;border-radius:50%;margin-right:5px;vertical-align:middle;">` : '';
-      h += `<span style="color:${me.color};font-weight:bold;">${me.username}</span>`;
+      h += `<span style="color:${me.color};font-weight:bold;">${escapeHTML(me.username)}</span>`;
       if (me.isVerified) h += ' <span class="verified-badge">✔</span>';
       if (me.isPremium) h += ' <span class="premium-crown">👑</span>';
       $('navUsername').innerHTML = h;
     }
     if ($('navAdmin') && ({ owner: 5, head_admin: 4, admin: 3, moderator: 2 }[me.role] || 0) >= 2) $('navAdmin').style.display = 'inline-block';
     initNotifs();
-    initSearch();
   }
 }
 
@@ -66,82 +70,17 @@ async function initNotifs() {
     try {
       const { notifications } = await api('/api/notifications');
       const unread = notifications.filter(n => !n.read).length;
-      const badge = $('notifBadge');
-      if (badge) { badge.style.display = unread > 0 ? 'flex' : 'none'; badge.textContent = unread; }
+      if ($('notifBadge')) { $('notifBadge').style.display = unread > 0 ? 'flex' : 'none'; $('notifBadge').textContent = unread; }
       $('notifList').innerHTML = notifications.map(n => `
         <div class="notif-item">
-          <b style="color:var(--link)">${n.from}</b> 
-          ${n.type === 'like' ? 'лайкнул ваш пост' : n.type === 'comment' ? 'оставил комментарий: ' + n.text : n.type === 'follow' ? 'подписался на вас' : 'написал: ' + n.text}
+          <b style="color:var(--link)">${escapeHTML(n.from)}</b> 
+          ${n.type === 'like' ? 'лайкнул ваш пост' : n.type === 'comment' ? 'оставил комментарий: ' + escapeHTML(n.text) : n.type === 'follow' ? 'подписался' : 'написал: ' + escapeHTML(n.text)}
         </div>`).join('') || '<p style="color:var(--muted)">Пусто</p>';
     } catch {}
   };
   $('navNotif').onclick = () => { const p = $('notifPanel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; if(p.style.display === 'block') { load(); api('/api/notifications/read', { method: 'POST' }).then(() => { $('notifBadge').style.display = 'none'; }); } };
   await load();
   if (!notifInterval) notifInterval = setInterval(load, 10000);
-}
-
-// --- ПОИСК ---
-function initSearch() {
-  const inp = $('searchInput'), drop = $('searchResults');
-  if (!inp) return;
-  inp.oninput = async () => {
-    if (inp.value.length < 2) return drop.style.display = 'none';
-    try {
-      const { users } = await api('/api/search?q=' + encodeURIComponent(inp.value));
-      drop.innerHTML = users.map(u => `<div class="search-item" onclick="window.location.href='/profile?u=${u.username}'">${u.username} <span style="font-size:12px;color:var(--muted)">${u.role}</span></div>`).join('');
-      drop.style.display = 'block';
-    } catch {}
-  };
-}
-
-async function initApp() {
-  initTheme();
-  await loadMe();
-  $('btnLogout')?.addEventListener('click', () => { token = null; localStorage.removeItem('caelo_token'); window.location.href='/'; });
-
-  if ($('loginForm')) initProfilePage();
-  if ($('posts')) initFeedPage();
-  if ($('chatHeader')) initMessagesPage();
-  if ($('adminUsers')) initAdminPage();
-}
-
-// --- ПРОФИЛЬ ---
-function initProfilePage() {
-  $('linkToRegister')?.addEventListener('click', (e) => { e.preventDefault(); $('loginForm').style.display='none'; $('registerForm').style.display='block'; });
-  $('linkToLogin')?.addEventListener('click', (e) => { e.preventDefault(); $('registerForm').style.display='none'; $('loginForm').style.display='block'; });
-
-  $('btnRegister')?.addEventListener('click', async () => { try { const d = await api('/api/register', { method: 'POST', body: JSON.stringify({ username: $('regUsername').value.trim(), password: $('regPassword').value }) }); token = d.token; localStorage.setItem('caelo_token', token); window.location.href='/'; } catch(e) { showToast(e.message); } });
-  $('btnLogin')?.addEventListener('click', async () => { try { const d = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('loginUsername').value.trim(), password: $('loginPassword').value }) }); token = d.token; localStorage.setItem('caelo_token', token); window.location.reload(); } catch(e) { showToast(e.message); } });
-
-  if (me) {
-    $('authSection').style.display = 'none'; $('settingsSection').style.display = 'block';
-    $('profileName').innerHTML = `<span style="color:${me.color}">${me.username}</span> ${me.isVerified?'<span class="verified-badge">✔</span>':''} ${me.isPremium?'<span class="premium-crown">👑</span>':''}`;
-    $('statusText').textContent = me.role;
-    $('bioText').textContent = me.bio || 'Нет описания';
-    $('bioInput').value = me.bio || '';
-    $('followersCount').textContent = me.followers.length;
-    $('followingCount').textContent = me.following.length;
-    if (me.avatar) { $('userAvatar').src = me.avatar; $('userAvatar').style.display = 'block'; }
-    if (me.cover) { $('userCover').src = me.cover; $('userCover').style.display = 'block'; }
-
-    // Загрузка аватара и обложки
-    const uploadField = async (inputId, fieldName) => {
-      const file = $(inputId).files[0]; if (!file) return;
-      const fd = new FormData(); fd.append(fieldName, file);
-      try { const d = await api('/api/user/update', { method: 'POST', body: fd }); me = d.user; window.location.reload(); } catch(e) { showToast(e.message); }
-    };
-    $('avatarInput')?.addEventListener('change', () => uploadField('avatarInput', 'avatar'));
-    $('coverInput')?.addEventListener('change', () => uploadField('coverInput', 'cover'));
-
-    $('btnSaveBio')?.addEventListener('click', async () => {
-      try { await api('/api/user/update', { method: 'POST', body: JSON.stringify({ bio: $('bioInput').value }) }); showToast('Сохранено', false); $('bioText').textContent = $('bioInput').value; } catch(e) { showToast(e.message); }
-    });
-
-    $('btnBuyPremium')?.addEventListener('click', async () => { try { await api('/api/premium/buy', { method: 'POST' }); window.location.reload(); } catch(e) { showToast(e.message); } });
-    $('btnSaveColor')?.addEventListener('click', async () => { try { await api('/api/user/color', { method: 'POST', body: JSON.stringify({ color: $('colorPicker').value }) }); window.location.reload(); } catch(e) { showToast(e.message); } });
-    $('btnSavePrivacy')?.addEventListener('click', async () => { try { await api('/api/user/update', { method: 'POST', body: JSON.stringify({ isPrivate: $('privacyCheck').checked }) }); showToast('Сохранено', false); } catch(e) { showToast(e.message); } });
-    $('btnDeleteAccount')?.addEventListener('click', async () => { if(confirm('Удалить аккаунт?')) { await api('/api/user/delete', { method: 'DELETE' }); localStorage.removeItem('caelo_token'); window.location.href='/'; } });
-  }
 }
 
 // --- ЛЕНТА ---
@@ -155,22 +94,17 @@ function initFeedPage() {
       const { posts } = await api('/api/posts');
       $('posts').innerHTML = posts.map(p => {
         const canDel = p.author === me.username || ({ owner: 5, head_admin: 4, admin: 3, moderator: 2 }[me.role] || 0) >= 2;
-        const canPin = ({ owner: 5, head_admin: 4, admin: 3, moderator: 2 }[me.role] || 0) >= 2;
         let media = p.mediaUrl ? (p.mediaType === 'image' ? `<img src="${p.mediaUrl}" class="post-media">` : `<video src="${p.mediaUrl}" controls class="post-media"></video>`) : '';
         return `
         <div class="post">
-          ${p.pinned ? '<div style="color:var(--link);font-size:12px;margin-bottom:5px;">📌 Закреплено</div>' : ''}
           <div class="post-layout">
             ${p.avatar ? `<img src="${p.avatar}" class="post-avatar">` : `<div class="post-avatar placeholder">${p.author[0]}</div>`}
             <div class="post-content">
               <div class="post-head" style="display:flex; justify-content:space-between;">
-                <div><span class="post-author" style="color:${p.authorColor}">${p.author}</span> ${p.isVerified?'<span class="verified-badge">✔</span>':''} <span style="color:var(--muted);font-size:13px;">${new Date(p.createdAt).toLocaleString()}</span></div>
-                <div>
-                  ${canPin ? `<button class="post-delete-btn" onclick="pinPost('${p.id}')" title="Закрепить">📌</button>` : ''}
-                  ${canDel ? `<button class="post-delete-btn" onclick="deletePost('${p.id}')" title="Удалить">🗑️</button>` : ''}
-                </div>
+                <div><span class="post-author" style="color:${p.authorColor}">${escapeHTML(p.author)}</span> ${p.isVerified?'<span class="verified-badge">✔</span>':''} <span style="color:var(--muted);font-size:13px;">${new Date(p.createdAt).toLocaleString()}</span></div>
+                ${canDel ? `<button class="post-delete-btn" onclick="deletePost('${p.id}')">🗑️</button>` : ''}
               </div>
-              <div class="post-body">${p.text}</div>
+              <div class="post-body">${escapeHTML(p.text)}</div>
               ${media}
               <div class="post-actions">
                 <button class="post-action ${p.likedByMe?'liked':''}" onclick="toggleLike('${p.id}', this)">${p.likedByMe?'❤️':'🤍'} ${p.likeCount}</button>
@@ -197,30 +131,35 @@ function initFeedPage() {
   });
 }
 
-window.pinPost = async (id) => { try { await api('/api/posts/'+id+'/pin', { method: 'POST' }); window.location.reload(); } catch(e){ showToast(e.message); } };
 window.deletePost = async (id) => { if(confirm('Удалить?')) { await api('/api/posts/'+id, { method: 'DELETE' }); window.location.reload(); } };
 window.toggleLike = async (id, btn) => { const d = await api('/api/posts/'+id+'/like', { method: 'POST' }); btn.className = 'post-action ' + (d.liked?'liked':''); btn.innerHTML = (d.liked?'❤️':'🤍') + ' ' + d.count; };
 window.repost = async (id, btn) => { const d = await api('/api/posts/'+id+'/repost', { method: 'POST' }); btn.innerHTML = '🔁 ' + d.count; };
-window.toggleComments = async (id) => { const s = $('comments-'+id); s.classList.toggle('open'); if(s.classList.contains('open')) { const { comments } = await api('/api/posts/'+id+'/comments'); $('comments-list-'+id).innerHTML = comments.map(c => `<div class="comment"><div class="comment-body"><span class="comment-author">${c.author}</span>: ${c.text}</div></div>`).join(''); } };
+window.toggleComments = async (id) => { const s = $('comments-'+id); s.classList.toggle('open'); if(s.classList.contains('open')) { const { comments } = await api('/api/posts/'+id+'/comments'); $('comments-list-'+id).innerHTML = comments.map(c => `<div class="comment"><span class="comment-author">${escapeHTML(c.author)}</span>: ${escapeHTML(c.text)}</div>`).join(''); } };
 window.postComment = async (id) => { const inp = $('comment-input-'+id); if(!inp.value) return; await api('/api/posts/'+id+'/comments', { method: 'POST', body: JSON.stringify({ text: inp.value }) }); inp.value=''; toggleComments(id); toggleComments(id); };
 window.reportPost = async (id) => { const reason = prompt('Причина жалобы:'); if(reason) { await api('/api/reports', { method: 'POST', body: JSON.stringify({ type: 'post', target: id, reason }) }); showToast('Жалоба отправлена', false); } };
 
 // --- МЕССЕНДЖЕР ---
 async function initMessagesPage() {
   if (!me) return window.location.href = '/profile';
-  const { users } = await api('/api/users'); // На бэке это список всех юзеров, но нам нужны те, с кем есть диалог, либо все
-  $('usersList').innerHTML = users.map(u => `<div class="contact-item" onclick="window.openChat('${u.username}')"><b>${u.username}</b> <span style="font-size:10px;color:${Date.now()-u.lastSeen<300000?'#2ea043':'gray'}">●</span></div>`).join('');
-
+  const { users } = await api('/api/users');
+  $('usersList').innerHTML = users.map(u => `<div class="contact-item" onclick="window.openChat('${u.username}')"><b>${escapeHTML(u.username)}</b> <span style="font-size:10px;color:${Date.now()-u.lastSeen<300000?'#2ea043':'gray'}">●</span></div>`).join('');
   $('btnSendMsg')?.addEventListener('click', sendMessage);
   $('msgInput')?.addEventListener('keypress', (e) => { if(e.key==='Enter') sendMessage(); });
+  $('btnClearChat')?.addEventListener('click', async () => {
+    if (confirm('Очистить историю?')) { await api('/api/messages/' + window.currentChatUser, { method: 'DELETE' }); $('messagesBox').innerHTML = ''; }
+  });
 }
 
 let currentChatUser = null;
 window.openChat = async (username) => {
-  currentChatUser = username; $('chatHeader').textContent = username; $('chatInputBox').style.display = 'flex';
-  const load = async () => { const { messages } = await api('/api/messages/'+username); $('messagesBox').innerHTML = messages.map(m => `<div class="msg-bubble ${m.from===me.username?'msg-out':'msg-in'}">${m.text}</div>`).join(''); $('messagesBox').scrollTop = $('messagesBox').scrollHeight; };
+  currentChatUser = username; $('chatName').textContent = username; $('chatInputBox').style.display = 'flex'; $('btnClearChat').style.display = 'inline-block';
+  const { users } = await api('/api/users'); const target = users.find(u => u.username === username);
+  if (target) $('chatStatus').textContent = Date.now() - target.lastSeen < 300000 ? '(В сети)' : '(Был(а) недавно)';
+  
+  const load = async () => { const { messages } = await api('/api/messages/'+username); $('messagesBox').innerHTML = messages.map(m => `<div class="msg-bubble ${m.from===me.username?'msg-out':'msg-in'}">${escapeHTML(m.text)}</div>`).join(''); $('messagesBox').scrollTop = $('messagesBox').scrollHeight; };
   await load(); setInterval(load, 3000);
 };
+
 async function sendMessage() {
   const t = $('msgInput').value.trim(); if (!t || !currentChatUser) return;
   $('msgInput').value = '';
@@ -232,26 +171,27 @@ async function sendMessage() {
 async function initAdminPage() {
   if (!me || ({ owner: 5, head_admin: 4, admin: 3, moderator: 2 }[me.role] || 0) < 2) return window.location.href = '/';
 
-  const stats = await api('/api/admin/stats');
+  const data = await api('/api/admin/data');
   $('adminStats').innerHTML = `
-    <div class="glass" style="padding:10px; flex:1; text-align:center;">Юзеры<br><b>${stats.users}</b></div>
-    <div class="glass" style="padding:10px; flex:1; text-align:center;">Посты<br><b>${stats.posts}</b></div>
-    <div class="glass" style="padding:10px; flex:1; text-align:center;">Жалобы<br><b style="color:var(--danger)">${stats.reports}</b></div>
-    <div class="glass" style="padding:10px; flex:1; text-align:center;">Онлайн<br><b style="color:#2ea043">${stats.online}</b></div>
+    <div class="glass" style="padding:15px; flex:1; text-align:center;">Юзеры<br><b>${data.stats.users}</b></div>
+    <div class="glass" style="padding:15px; flex:1; text-align:center;">Посты<br><b>${data.stats.posts}</b></div>
+    <div class="glass" style="padding:15px; flex:1; text-align:center;">Жалобы<br><b style="color:var(--danger)">${data.stats.reports}</b></div>
+    <div class="glass" style="padding:15px; flex:1; text-align:center;">Онлайн<br><b style="color:#2ea043">${data.stats.online}</b></div>
   `;
 
-  const { reports } = await api('/api/admin/reports');
-  $('adminReports').innerHTML = reports.filter(r => r.status === 'pending').map(r => `
+  $('adminReports').innerHTML = data.reports.map(r => `
     <div class="admin-row">
-      <div>Жалоба от <b>${r.reporter}</b> на ${r.type} <i>${r.target}</i><br><span style="color:var(--danger)">${r.reason}</span></div>
-      <button class="btn-sm" onclick="resolveReport('${r.id}')">Решено</button>
+      <div>От <b>${escapeHTML(r.reporter)}</b> на ${r.type} <i>${escapeHTML(r.target)}</i><br><span style="color:var(--danger)">${escapeHTML(r.reason)}</span></div>
+      <div class="admin-actions">
+        ${r.type === 'post' ? `<button class="btn-sm" onclick="deletePost('${r.target}'); resolveReport('${r.id}')">Удалить пост</button>` : ''}
+        <button class="btn-sm" onclick="resolveReport('${r.id}')">Решено</button>
+      </div>
     </div>
   `).join('') || '<p style="color:var(--muted)">Жалоб нет</p>';
 
-  const { users } = await api('/api/admin/users');
-  $('adminUsers').innerHTML = users.map(u => `
+  $('adminUsers').innerHTML = data.users.map(u => `
     <div class="admin-row">
-      <div><b>${u.username}</b> (${u.role}) ${u.banned?'<span style="color:red">[БАН]</span>':''}</div>
+      <div><b>${escapeHTML(u.username)}</b> (${u.role}) ${u.banned?'<span style="color:red">[БАН]</span>':''}</div>
       <div class="admin-actions">
         <button class="btn-sm btn-premium" onclick="adminAction('toggle-premium','${u.username}')">Prem</button>
         <button class="btn-sm btn-verified" onclick="adminAction('toggle-verified','${u.username}')">Галка</button>
@@ -265,12 +205,26 @@ async function initAdminPage() {
     </div>
   `).join('');
 
-  window.resolveReport = async (id) => { await api('/api/admin/reports/'+id, { method: 'POST' }); window.location.reload(); };
-  window.changeRole = async (u, r) => { await api('/api/admin/set-role', { method: 'POST', body: JSON.stringify({ username: u, role: r }) }); showToast('Роль обновлена', false); };
-  window.adminAction = async (act, u) => { await api('/api/admin/'+act, { method: 'POST', body: JSON.stringify({ username: u }) }); window.location.reload(); };
-  window.unban = async (u) => { await api('/api/admin/unban', { method: 'POST', body: JSON.stringify({ username: u }) }); window.location.reload(); };
-  window.openBan = (u) => { $('banTargetUsername').value = u; $('banTargetName').textContent = u; $('banModal').style.display = 'flex'; };
+  $('adminLogs').innerHTML = data.logs.map(l => `
+    <div style="font-size:12px; padding:8px 0; border-bottom:1px solid var(--border);">
+      <b>${escapeHTML(l.admin)}</b> -> ${l.action} <i>${escapeHTML(l.target)}</i> <br> 
+      <span style="color:var(--muted)">${l.details} (${new Date(l.date).toLocaleString()})</span>
+    </div>
+  `).join('') || '<p style="color:var(--muted)">Пусто</p>';
 }
+
+window.switchTab = (tab) => {
+  document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  $(`tab-${tab}`).classList.add('active');
+};
+
+window.resolveReport = async (id) => { await api('/api/admin/reports/'+id, { method: 'POST' }); window.location.reload(); };
+window.changeRole = async (u, r) => { await api('/api/admin/set-role', { method: 'POST', body: JSON.stringify({ username: u, role: r }) }); showToast('Роль обновлена', false); };
+window.adminAction = async (act, u) => { await api('/api/admin/'+act, { method: 'POST', body: JSON.stringify({ username: u }) }); window.location.reload(); };
+window.unban = async (u) => { await api('/api/admin/unban', { method: 'POST', body: JSON.stringify({ username: u }) }); window.location.reload(); };
+window.openBan = (u) => { $('banTargetUsername').value = u; $('banTargetName').textContent = u; $('banModal').style.display = 'flex'; };
 
 $('btnCancelBan')?.addEventListener('click', () => { $('banModal').style.display = 'none'; });
 $('btnConfirmBan')?.addEventListener('click', async () => {
@@ -278,5 +232,36 @@ $('btnConfirmBan')?.addEventListener('click', async () => {
   await api('/api/admin/ban', { method: 'POST', body: JSON.stringify({ username: u, reason: r, duration: d }) });
   $('banModal').style.display = 'none'; window.location.reload();
 });
+
+async function initApp() {
+  initTheme(); await loadMe();
+  $('btnLogout')?.addEventListener('click', () => { token = null; localStorage.removeItem('caelo_token'); window.location.href='/'; });
+  if ($('loginForm')) initProfilePage();
+  if ($('posts')) initFeedPage();
+  if ($('chatHeader')) initMessagesPage();
+  if ($('adminUsers')) initAdminPage();
+}
+
+// Запуск профиля и остального
+function initProfilePage() {
+  $('linkToRegister')?.addEventListener('click', (e) => { e.preventDefault(); $('loginForm').style.display='none'; $('registerForm').style.display='block'; });
+  $('linkToLogin')?.addEventListener('click', (e) => { e.preventDefault(); $('registerForm').style.display='none'; $('loginForm').style.display='block'; });
+  $('btnRegister')?.addEventListener('click', async () => { try { const d = await api('/api/register', { method: 'POST', body: JSON.stringify({ username: $('regUsername').value.trim(), password: $('regPassword').value }) }); token = d.token; localStorage.setItem('caelo_token', token); window.location.href='/'; } catch(e) { showToast(e.message); } });
+  $('btnLogin')?.addEventListener('click', async () => { try { const d = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('loginUsername').value.trim(), password: $('loginPassword').value }) }); token = d.token; localStorage.setItem('caelo_token', token); window.location.reload(); } catch(e) { showToast(e.message); } });
+
+  if (me) {
+    $('authSection').style.display = 'none'; $('settingsSection').style.display = 'block';
+    $('profileName').innerHTML = `<span style="color:${me.color}">${escapeHTML(me.username)}</span>`;
+    $('statusText').textContent = me.role; $('bioText').textContent = me.bio || 'Нет описания'; $('bioInput').value = me.bio || '';
+    $('followersCount').textContent = me.followers.length; $('followingCount').textContent = me.following.length;
+    if (me.avatar) { $('userAvatar').src = me.avatar; $('userAvatar').style.display = 'block'; }
+    if (me.cover) { $('userCover').src = me.cover; $('userCover').style.display = 'block'; }
+    
+    const uploadField = async (inputId, fieldName) => { const file = $(inputId).files[0]; if (!file) return; const fd = new FormData(); fd.append(fieldName, file); try { const d = await api('/api/user/update', { method: 'POST', body: fd }); me = d.user; window.location.reload(); } catch(e) { showToast(e.message); } };
+    $('avatarInput')?.addEventListener('change', () => uploadField('avatarInput', 'avatar'));
+    $('coverInput')?.addEventListener('change', () => uploadField('coverInput', 'cover'));
+    $('btnSaveBio')?.addEventListener('click', async () => { try { await api('/api/user/update', { method: 'POST', body: JSON.stringify({ bio: $('bioInput').value }) }); $('bioText').textContent = $('bioInput').value; showToast('Сохранено', false); } catch(e) { showToast(e.message); } });
+  }
+}
 
 document.addEventListener('DOMContentLoaded', initApp);
